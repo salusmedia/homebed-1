@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>家庭病床 · 患者端</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+.mp-app{max-width:430px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative}
+.mp-header{background:linear-gradient(135deg,#1565d8,#3b82f6);color:#fff;padding:20px 18px 16px;border-radius:0 0 24px 24px}
+.mp-header .hi{font-size:20px;font-weight:800;margin-bottom:2px}
+.mp-header .desc{font-size:12px;opacity:.85}
+.mp-header .status-row{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.mp-header .status-row b{font-size:18px}
+.mp-header .status-row span{font-size:11px;opacity:.8}
+.mp-call{background:rgba(255,255,255,.2);color:#fff;padding:8px 18px;border-radius:999px;font-size:12px;font-weight:600;border:none;cursor:pointer}
+.mp-tabs{display:flex;background:#fff;border-top:1px solid var(--line);position:fixed;bottom:0;left:0;right:0;max-width:430px;margin:0 auto;z-index:50}
+.mp-tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;font-size:10px;color:var(--muted);border:none;background:none;cursor:pointer}
+.mp-tabs button .ticon{font-size:20px}
+.mp-tabs button.active{color:var(--blue);font-weight:700}
+.mp-content{padding:14px 14px 70px}
+.mp-view{display:none}.mp-view.show{display:block}
+.mp-svc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.mp-svc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;background:#fff;border-radius:12px;border:1px solid var(--line);font-size:11px;color:var(--text2);cursor:pointer}
+.mp-svc .si{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:2px}
+.mp-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.mp-card h4{font-size:14px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center}
+.mp-card .more{font-size:11px;color:var(--blue);font-weight:400}
+.mp-task{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px}
+.mp-task:last-child{border:none}
+.mp-task .ti{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+.mp-task b{font-size:12.5px;display:block}
+.mp-task span{font-size:10.5px;color:var(--muted);display:block}
+.mp-tact{font-size:11px;color:var(--blue);font-weight:600;padding:5px 14px;border-radius:999px;border:1px solid var(--blue);white-space:nowrap;margin-left:auto;flex:none;cursor:pointer;background:none}
+.mp-tact:hover{background:var(--blue-light)}
+.mp-pf-head{padding:16px;color:#fff;border-radius:14px;margin:-14px -14px 14px}
+.mp-pf-head .name{font-size:17px;font-weight:700}
+.mp-pf-head .meta{font-size:12px;opacity:.85}
+.mp-btn{width:100%;padding:12px;border-radius:999px;font-size:14px;font-weight:700;color:#fff;background:var(--blue);margin-top:10px;border:none;cursor:pointer}
+.mp-btn:hover{background:var(--blue-dark)}
+.mp-btn.success{background:var(--green)}
+.mp-chat-wrap{display:flex;flex-direction:column;height:calc(100vh - 130px)}
+.mp-chat-head{padding:10px 14px;background:#fff;border-bottom:1px solid var(--line);font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px}
+.mp-chat-head .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.mp-chat-body{flex:1;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:8px}
+.mp-quick-area{padding:8px;border-top:1px solid var(--line);background:#fff}
+.mp-quicks{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.mp-quicks button{font-size:11px;padding:5px 12px;border-radius:999px;background:var(--blue-light);color:var(--blue);border:none;cursor:pointer}
+.mp-chat-input{display:flex;gap:8px}
+.mp-chat-input input{flex:1;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:12.5px}
+.mp-chat-input button{background:var(--blue);color:#fff;padding:8px 16px;border-radius:999px;font-size:12px;border:none;font-weight:600;cursor:pointer}
+@media(max-width:430px){.mp-app{max-width:100%}.mp-tabs{max-width:100%}}
+</style>
+</head>
+<body>
+
+<div class="mp-app" id="app">
+  <!-- Will be rendered by JS -->
+</div>
+
+<div id="toastBox"></div>
+
+<script src="../js/shared.js"></script>
+<script>
+/* ===== Patient Mobile App ===== */
+let currentUser = null;
+let currentPatient = null;
+let consultationId = null;
+
+// Login check & auto-login as demo patient
+async function init() {
+  try {
+    currentUser = await api('/api/auth/login', { method: 'POST', body: { username: 'patient_chenzy', password: '123456' } });
+    // Get patient data
+    const patients = await api('/api/patients?keyword=陈志远');
+    currentPatient = patients[0];
+    render();
+  } catch(e) {
+    console.error(e);
+    toast('登录失败');
+  }
+}
+
+function render() {
+  if (!currentPatient) return;
+  document.getElementById('app').innerHTML = `
+    <div class="mp-header">
+      <div class="hi">${currentPatient.name}的家庭病床 🛏️</div>
+      <div class="desc">${currentPatient.bed_number || currentPatient.bed_id+'床'} · 建床第 ${currentPatient.bed_days} 天 · 责任医生 ${currentPatient.doctor_name}</div>
+      <div class="status-row">
+        <div><b>平稳</b><span>今日状态</span></div>
+        <button class="mp-call" onclick="oneClickCall()">一键呼叫</button>
+      </div>
+    </div>
+    <div class="mp-content" id="mpContent">
+      <div class="mp-view show" id="mp-home"></div>
+      <div class="mp-view" id="mp-vital"></div>
+      <div class="mp-view" id="mp-tele"></div>
+      <div class="mp-view" id="mp-bill"></div>
+      <div class="mp-view" id="mp-apply"></div>
+    </div>
+    <div class="mp-tabs">
+      <button class="active" data-mp="home" onclick="mpTab('home',this)"><span class="ticon">🏠</span>首页</button>
+      <button data-mp="vital" onclick="mpTab('vital',this)"><span class="ticon">📈</span>体征</button>
+      <button data-mp="tele" onclick="mpTab('tele',this)"><span class="ticon">💬</span>问诊</button>
+      <button data-mp="bill" onclick="mpTab('bill',this)"><span class="ticon">💰</span>账单</button>
+    </div>
+  `;
+  renderHome();
+}
+
+function renderHome() {
+  const el = document.getElementById('mp-home');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="mp-svc-grid">
+      <button class="mp-svc" onclick="mpTab('apply')"><span class="si" style="background:var(--blue-light)">📝</span>建床申请</button>
+      <button class="mp-svc" onclick="showProgress()"><span class="si" style="background:var(--teal-light)">🔄</span>进度查询</button>
+      <button class="mp-svc" onclick="mpTab('vital')"><span class="si" style="background:var(--orange-light)">📈</span>体征自报</button>
+      <button class="mp-svc" onclick="showMedRemind()"><span class="si" style="background:var(--red-light)">💊</span>用药提醒</button>
+      <button class="mp-svc" onclick="mpTab('tele')"><span class="si" style="background:var(--blue-light)">💬</span>远程问诊</button>
+      <button class="mp-svc" onclick="mpTab('bill')"><span class="si" style="background:var(--teal-light)">💰</span>账单支付</button>
+      <button class="mp-svc" onclick="showTaskTrack()"><span class="si" style="background:var(--orange-light)">🚗</span>上门追踪</button>
+      <button class="mp-svc" onclick="showReport()"><span class="si" style="background:var(--red-light)">📄</span>体征报告</button>
+    </div>
+    <div class="mp-card"><h4>今日提醒 <span class="more">3 项</span></h4>
+      <div class="mp-task"><span class="ti" style="background:var(--red-light)">💊</span><div><b>14:00 服用二甲双胍</b><span>餐后 0.5g · 提前15分钟提醒</span></div><button class="mp-tact" onclick="confirmMed(this)">确认</button></div>
+      <div class="mp-task"><span class="ti" style="background:var(--blue-light)">🩺</span><div><b>张护士预计 10:30 上门</b><span>血压血糖监测 · 前往中</span></div><button class="mp-tact" onclick="showTaskTrack()">追踪</button></div>
+      <div class="mp-task"><span class="ti" style="background:var(--teal-light)">🩸</span><div><b>请自报今日晨起血压</b><span>完成可同步医生</span></div><button class="mp-tact" onclick="mpTab('vital')">去填</button></div>
+    </div>
+    <div class="mp-card"><h4>最新体征</h4><div id="homeVital">加载中...</div></div>
+  `;
+  loadHomeVital();
+}
+
+async function loadHomeVital() {
+  try {
+    const vitals = await api(`/api/vitals?patient_id=${currentPatient.id}&limit=3`);
+    const el = document.getElementById('homeVital');
+    if (!el) return;
+    if (vitals.length === 0) { el.innerHTML = '<p style="font-size:12px;color:var(--muted)">暂无数据</p>'; return; }
+    el.innerHTML = vitals.map(v => `
+      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #f1f5f9;font-size:12px">
+        <span>${fmtDateTime(v.recorded_at).slice(5)}</span>
+        <span>${v.systolic ? v.systolic+'/'+v.diastolic+' mmHg' : ''} ${v.blood_sugar ? '血糖'+v.blood_sugar : ''} ${v.heart_rate ? '心率'+v.heart_rate : ''}</span>
+        <span class="tag ${v.source==='device'?'info':v.source==='self'?'warn':'ok'}" style="font-size:10px">${v.source==='device'?'设备':v.source==='self'?'自报':'护士'}</span>
+      </div>
+    `).join('');
+  } catch(e) { console.error(e); }
+}
+
+function mpTab(v, btn) {
+  document.querySelectorAll('.mp-view').forEach(x => x.classList.remove('show'));
+  const view = document.getElementById('mp-'+v);
+  if (view) view.classList.add('show');
+  document.querySelectorAll('.mp-tabs button').forEach(b => b.classList.toggle('active', b.dataset.mp === v));
+  
+  if (v === 'vital') renderVitalView();
+  if (v === 'tele') renderTeleView();
+  if (v === 'bill') renderBillView();
+  if (v === 'apply') renderApplyView();
+}
+
+// ---- VITAL SIGNS ----
+function renderVitalView() {
+  const el = document.getElementById('mp-vital');
+  el.innerHTML = `
+    <div class="mp-card">
+      <div class="mp-pf-head" style="background:linear-gradient(135deg,#1565d8,#3b82f6)">
+        <div class="name">体征自报</div>
+        <div class="meta">数据将同步至责任医生，异常自动预警</div>
+      </div>
+      <h4>录入今日体征</h4>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <label style="font-size:12px;color:var(--text2)">收缩压 / 舒张压 (mmHg)
+          <div style="display:flex;gap:8px;margin-top:4px">
+            <input id="mpSys" value="" placeholder="收缩压" style="flex:1;border:1px solid var(--line);border-radius:9px;padding:9px">
+            <input id="mpDia" value="" placeholder="舒张压" style="flex:1;border:1px solid var(--line);border-radius:9px;padding:9px">
+          </div>
+        </label>
+        <label style="font-size:12px;color:var(--text2)">空腹血糖 (mmol/L)
+          <input id="mpBs" value="" placeholder="如 7.2" style="border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;width:100%">
+        </label>
+        <label style="font-size:12px;color:var(--text2)">体温 (℃)
+          <input id="mpTemp" value="" placeholder="如 36.6" style="border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;width:100%">
+        </label>
+      </div>
+      <button class="mp-btn" onclick="submitVital()">提交体征数据</button>
+      <div id="mpVitalRes"></div>
+    </div>
+    <div class="mp-card"><h4>近7日血压趋势</h4><div id="mpChart">加载中...</div></div>
+  `;
+  loadVitalChart();
+}
+
+async function submitVital() {
+  const sys = +document.getElementById('mpSys').value;
+  const dia = +document.getElementById('mpDia').value;
+  const bs = document.getElementById('mpBs').value ? +document.getElementById('mpBs').value : null;
+  const temp = document.getElementById('mpTemp').value ? +document.getElementById('mpTemp').value : null;
+  if (!sys && !dia && !bs && !temp) { toast('请至少填写一项体征数据'); return; }
+  
+  try {
+    await api('/api/vitals', { method: 'POST', body: {
+      patient_id: currentPatient.id, recorded_by: currentUser.id, source: 'self',
+      systolic: sys || null, diastolic: dia || null, blood_sugar: bs, temperature: temp
+    }});
+    const high = sys >= 140 || dia >= 90;
+    document.getElementById('mpVitalRes').innerHTML = `
+      <div style="margin-top:10px;padding:10px;border-radius:10px;${high?'background:#fff7ed;border:1px solid #fed7aa;color:#9a3412':'background:var(--green-light);border:1px solid #a7f3d0;color:var(--green)'}">
+        <b>${high?'⚠️ 血压偏高，已自动触发预警':'✅ 已提交，数据正常'}</b><br>
+        ${sys?sys+'/'+dia+' mmHg':''} 已同步责任医生${high?'；医生将尽快联系您。':'。'}
+      </div>`;
+    toast(high ? '⚠️ 数据偏高，已推送医生预警' : '✅ 体征已提交并同步医生');
+  } catch(e) { toast('提交失败: ' + (e.error||e.message)); }
+}
+
+async function loadVitalChart() {
+  try {
+    const vitals = await api(`/api/vitals?patient_id=${currentPatient.id}&limit=7`);
+    const el = document.getElementById('mpChart');
+    if (!el) return;
+    if (vitals.length < 2) { el.innerHTML = '<p style="font-size:12px;color:var(--muted)">数据不足</p>'; return; }
+    const pts = vitals.slice(-7).map(v => 110 - (v.systolic || 80) * 0.5);
+    while (pts.length < 7) pts.unshift(50);
+    el.innerHTML = vChart(pts, [30,'140 预警线'], vitals[vitals.length-1]?.systolic + '↑');
+  } catch(e) { console.error(e); }
+}
+
+// ---- TELE CONSULTATION ----
+function renderTeleView() {
+  const el = document.getElementById('mp-tele');
+  el.innerHTML = `
+    <div class="mp-chat-wrap">
+      <div class="mp-chat-head"><span class="dot"></span>陈医生 · 在线<span style="font-size:10px;color:var(--muted);margin-left:6px">图文问诊 · 会话归档病历</span></div>
+      <div class="mp-chat-body" id="mpChat"></div>
+      <div class="mp-quick-area">
+        <div class="mp-quicks">
+          <button onclick="mpAsk('没有头晕，就是血压比平时高')">没有不适</button>
+          <button onclick="mpAsk('需要调整降压药吗？')">是否调药</button>
+          <button onclick="mpAsk('可以发起视频问诊吗')">转视频</button>
+        </div>
+        <div class="mp-chat-input">
+          <input id="mpTeleIpt" placeholder="向陈医生提问…" onkeydown="if(event.key==='Enter')mpTeleSend()">
+          <button onclick="mpTeleSend()">发送</button>
+        </div>
+      </div>
+    </div>
+  `;
+  loadMessages();
+}
+
+async function loadMessages() {
+  try {
+    const consults = await api(`/api/consultations?patient_id=${currentPatient.id}`);
+    if (consults.length > 0) {
+      consultationId = consults[0].id;
+      const msgs = await api(`/api/messages/${consultationId}`);
+      const body = document.getElementById('mpChat');
+      if (!body) return;
+      body.innerHTML = msgs.map(m => {
+        const cls = m.sender_type === 'doctor' ? 'ai' : m.sender_type === 'system' ? 'ai' : 'me';
+        return `<div class="msg ${cls}">${m.content}</div>`;
+      }).join('');
+      body.scrollTop = body.scrollHeight;
+    }
+  } catch(e) { console.error(e); }
+}
+
+async function mpAsk(q) {
+  const body = document.getElementById('mpChat');
+  if (!body) return;
+  const d = document.createElement('div'); d.className = 'msg me'; d.textContent = q;
+  body.appendChild(d); body.scrollTop = body.scrollHeight;
+  
+  if (consultationId) {
+    try {
+      await api('/api/messages', { method: 'POST', body: { consultation_id: consultationId, sender_id: currentUser.id, sender_type: 'patient', content: q }});
+    } catch(e) { console.error(e); }
+  }
+  
+  const reps = {
+    '没有头晕': '好的，血压142属轻度偏高但不危急。请今晚再测一次，保持低盐饮食、早休息，先不调药。',
+    '是否调药': '暂时不需要调药，先观察3天的血压记录。我已把您加入重点关注，有变化随时联系。',
+    '视频': '好的，我现在发起视频问诊，请在小程序内接听。'
+  };
+  let r = '收到，我会结合您母亲的档案评估，稍后回复详细建议。';
+  for (const k in reps) { if (q.includes(k.slice(0,2)) || q.includes(k)) r = reps[k]; }
+  setTimeout(() => {
+    const a = document.createElement('div'); a.className = 'msg ai'; a.textContent = r;
+    body.appendChild(a); body.scrollTop = body.scrollHeight;
+  }, 1100);
+}
+
+function mpTeleSend() {
+  const i = document.getElementById('mpTeleIpt');
+  if (!i || !i.value.trim()) return;
+  mpAsk(i.value.trim()); i.value = '';
+}
+
+// ---- BILL ----
+async function renderBillView() {
+  const el = document.getElementById('mp-bill');
+  el.innerHTML = '<div class="mp-card">加载中...</div>';
+  try {
+    const bills = await api(`/api/bills?patient_id=${currentPatient.id}`);
+    if (bills.length === 0) { el.innerHTML = '<div class="mp-card"><p style="text-align:center;color:var(--muted);padding:20px">暂无账单</p></div>'; return; }
+    const bill = bills[0];
+    const detail = await api(`/api/bills/${bill.id}`);
+    el.innerHTML = `
+      <div class="mp-card">
+        <div class="mp-pf-head" style="background:linear-gradient(135deg,#0aa17e,#00c4a0)">
+          <div class="name">${detail.period || '6月'} 账单</div>
+          <div class="meta">医保已报销${Math.round(detail.insurance_rate*100)}% · ${detail.status==='paid'?'已结清':'待确认支付'}</div>
+        </div>
+        <h4>账单明细</h4>
+        ${detail.items.map(it => `<div class="fee-row"><span>${it.description}</span><span>¥${it.amount}</span></div>`).join('')}
+        <div class="fee-total" style="margin-top:10px">
+          <div class="ft"><span>合计</span><span>¥${detail.total_amount?.toLocaleString()}</span></div>
+          <div class="ft"><span>医保报销</span><span style="color:var(--blue)">-¥${detail.insurance_amount?.toLocaleString()}</span></div>
+          <div class="ft"><span>需自费</span><span>¥${detail.self_pay_amount?.toLocaleString()}</span></div>
+        </div>
+        ${detail.status !== 'paid' ? `<button class="mp-btn" onclick="mpPay(${detail.id}, ${detail.self_pay_amount})">确认并微信支付 ¥${detail.self_pay_amount}</button>` : '<button class="mp-btn success">✅ 已结清</button>'}
+      </div>
+    `;
+  } catch(e) { el.innerHTML = `<div class="mp-card"><p style="color:var(--red)">加载失败</p></div>`; }
+}
+
+async function mpPay(billId, amount) {
+  try {
+    await api(`/api/bills/${billId}/pay`, { method: 'PUT' });
+    toast('💰 微信支付成功，电子收据已推送');
+    mpTab('bill');
+  } catch(e) { toast('支付失败'); }
+}
+
+// ---- APPLY ----
+function renderApplyView() {
+  const el = document.getElementById('mp-apply');
+  el.innerHTML = `
+    <div class="mp-card">
+      <div class="mp-pf-head" style="background:linear-gradient(135deg,#1565d8,#3b82f6)">
+        <div class="name">家庭病床在线申请</div>
+        <div class="meta">填写信息提交后，社区医生初筛 → 医院审批</div>
+      </div>
+      <h4>申请信息</h4>
+      <div style="display:flex;flex-direction:column;gap:10px">
+        <label style="font-size:12px;color:var(--text2)">申请人姓名<input id="app_name" style="border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;width:100%" placeholder="请输入姓名"></label>
+        <label style="font-size:12px;color:var(--text2)">诊断<input id="app_dx" style="border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;width:100%" placeholder="主要诊断"></label>
+        <label style="font-size:12px;color:var(--text2)">申请原因<textarea id="app_reason" style="border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;width:100%;min-height:80px" placeholder="请说明需要家庭病床的原因"></textarea></label>
+      </div>
+      <button class="mp-btn" onclick="submitApply()">提交申请</button>
+    </div>
+    <div class="mp-card">
+      <h4>申请进度查询</h4>
+      <div id="applyProgress">加载中...</div>
+    </div>
+  `;
+  loadAdmissions();
+}
+
+async function submitApply() {
+  const name = document.getElementById('app_name').value;
+  const dx = document.getElementById('app_dx').value;
+  const reason = document.getElementById('app_reason').value;
+  if (!name) { toast('请输入申请人姓名'); return; }
+  try {
+    await api('/api/admissions', { method: 'POST', body: { applicant_name: name, diagnosis: dx, reason, materials: '' }});
+    toast('✅ 申请已提交，可在「进度查询」实时跟踪');
+    loadAdmissions();
+  } catch(e) { toast('提交失败'); }
+}
+
+async function loadAdmissions() {
+  try {
+    const admissions = await api('/api/admissions');
+    const el = document.getElementById('applyProgress');
+    if (!el) return;
+    if (admissions.length === 0) { el.innerHTML = '<p style="font-size:12px;color:var(--muted)">暂无申请记录</p>'; return; }
+    el.innerHTML = admissions.map(a => `
+      <div style="padding:8px 0;border-bottom:1px dashed #f1f5f9;font-size:12px">
+        <div style="display:flex;justify-content:space-between"><b>${a.applicant_name}</b><span class="tag ${a.status==='approved'?'ok':a.status==='rejected'?'bad':'warn'}">${a.status==='approved'?'已通过':a.status==='rejected'?'已驳回':'审批中'}</span></div>
+        <div style="color:var(--muted)">${a.diagnosis} · 当前第${a.current_step}步/共6步</div>
+      </div>
+    `).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ---- HELPERS ----
+function oneClickCall() { toast('正在呼叫责任医护…'); }
+function confirmMed(btn) { btn.textContent = '已服'; toast('已记录服药，护士端同步'); }
+function showProgress() { mpTab('apply'); }
+function showMedRemind() {
+  showModal(`<h3>💊 用药提醒</h3>
+    <div class="risk-row"><span class="lvl b">14:00</span><div><b>二甲双胍 0.5g</b><span class="rs">餐后服用 · 提前15分钟提醒</span></div></div>
+    <div class="risk-row"><span class="lvl b">20:00</span><div><b>阿托伐他汀 20mg</b><span class="rs">睡前服用</span></div></div>`);
+}
+function showTaskTrack() {
+  showModal(`<h3>🚗 上门服务追踪</h3>
+    <p style="font-size:12.5px;color:var(--text2);line-height:1.9">张护士正前往您家，预计 <b>10:30</b> 到达（约8分钟）。<br>服务内容：血压血糖监测。<br>到达后将GPS签到，您可在系统看到全程。</p>`);
+}
+function showReport() {
+  showModal(`<h3>📄 体征报告</h3>
+    <p style="font-size:12.5px;color:var(--text2);line-height:1.9">已生成近30日体征PDF报告（含血压/血糖趋势图）。</p>
+    <div class="m-actions"><button class="dbtn" onclick="closeModal();toast('报告已推送至您的微信')">推送到微信</button></div>`);
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

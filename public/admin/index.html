@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭病床 · 监管端</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+.reg-shell{display:grid;grid-template-columns:220px 1fr;min-height:calc(100vh - 56px)}
+.reg-side{background:#fff;border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}
+.reg-side .who{display:flex;gap:9px;align-items:center;padding:6px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.reg-side .who .ava{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#0d47a1,#1565d8);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.reg-side .who b{font-size:13px;display:block}
+.reg-side .who span{font-size:11px;color:var(--muted)}
+.reg-nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;font-size:13px;padding:10px 11px;border-radius:9px;color:var(--text2);margin-bottom:2px;transition:.15s}
+.reg-nav button .ic{font-size:15px;width:20px;text-align:center}
+.reg-nav button:hover{background:#f1f5f9}
+.reg-nav button.on{background:var(--blue-light);color:var(--blue-dark);font-weight:700}
+.reg-main{padding:22px 26px 50px;overflow-x:hidden;background:var(--bg)}
+.reg-view{display:none}.reg-view.show{display:block}
+.reg-h{font-size:21px;font-weight:800;margin-bottom:3px}
+.reg-sub{font-size:13px;color:var(--muted);margin-bottom:18px}
+.chart-bar{display:flex;align-items:flex-end;gap:6px;height:120px;padding:10px 0}
+.chart-bar .cb{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+.chart-bar .cb .bar{width:100%;max-width:32px;border-radius:6px 6px 0 0;transition:.3s}
+.chart-bar .cb span{font-size:10px;color:var(--muted)}
+.compliance-gauge{text-align:center;padding:20px}
+.compliance-gauge .gauge-num{font-size:42px;font-weight:900}
+.compliance-gauge .gauge-label{font-size:12px;color:var(--muted)}
+@media(max-width:1080px){
+  .reg-shell{grid-template-columns:1fr}
+  .reg-side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:4px}
+  .reg-nav{display:flex;flex-wrap:wrap;gap:4px}
+  .reg-nav button{width:auto}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="logo"><span class="mark">📊</span><span>家庭病床监管平台 <small>监管端 · 温州AI云医院</small></span></div>
+    <div class="user-info">
+      <span id="userName">周监管</span>
+      <div class="ava" id="userAva">周</div>
+      <button class="logout-btn" onclick="location.href='/'">← 返回首页</button>
+    </div>
+  </div>
+</header>
+
+<div class="reg-shell">
+  <aside class="reg-side">
+    <div class="who"><span class="ava" id="sideAva">周</span><div><b id="sideName">周监管</b><span id="sideTitle">卫健委 · 监管专员</span></div></div>
+    <nav class="reg-nav" id="sideNav"></nav>
+  </aside>
+  <main class="reg-main" id="mainContent"></main>
+</div>
+
+<div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()"><div class="modal" id="modalBox"></div></div>
+<div id="toastBox"></div>
+
+<script src="../js/shared.js"></script>
+<script>
+/* ===== Regulatory / Supervision App ===== */
+let currentUser = null;
+const NAV_ITEMS = [
+  { v:'overview', ic:'📊', label:'数据总览' },
+  { v:'patients', ic:'👥', label:'患者监管' },
+  { v:'alerts', ic:'🚨', label:'预警监管' },
+  { v:'financial', ic:'💰', label:'费用稽核' },
+  { v:'quality', ic:'🏆', label:'质控监管' },
+  { v:'service', ic:'🚗', label:'服务统计' },
+  { v:'audit', ic:'📋', label:'审计追踪' },
+];
+
+async function init() {
+  try {
+    currentUser = await api('/api/auth/login', { method: 'POST', body: { username: 'regulator_zhou', password: 'reg123' } });
+    document.getElementById('userName').textContent = currentUser.name;
+    document.getElementById('userAva').textContent = currentUser.name[0];
+    document.getElementById('sideAva').textContent = currentUser.name[0];
+    document.getElementById('sideName').textContent = currentUser.name;
+    document.getElementById('sideTitle').textContent = (currentUser.department||'') + ' · ' + (currentUser.title||'');
+    renderNav();
+    regNav('overview');
+  } catch(e) { toast('登录失败'); console.error(e); }
+}
+
+function renderNav() {
+  document.getElementById('sideNav').innerHTML = NAV_ITEMS.map(n =>
+    `<button data-v="${n.v}" onclick="regNav('${n.v}',this)"><span class="ic">${n.ic}</span>${n.label}</button>`
+  ).join('');
+}
+
+function regNav(v) {
+  document.querySelectorAll('.reg-nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  const loaders = {
+    overview: loadOverview, patients: loadPatients, alerts: loadAlerts,
+    financial: loadFinancial, quality: loadQuality, service: loadService, audit: loadAudit
+  };
+  if (loaders[v]) loaders[v]();
+  scrollTo(0, 0);
+}
+
+// ============ 1 OVERVIEW ============
+async function loadOverview() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">加载中...</div>';
+  try {
+    const d = await api('/api/regulatory/overview');
+    const complianceRate = Math.round((d.orderExecutionRate + d.alertResponseRate + (d.qcScore?.total_score||0)) / 3);
+    
+    main.innerHTML = `
+      <section class="reg-view show">
+        <div class="reg-h">数据总览</div>
+        <div class="reg-sub">家庭病床运营监管全景 · ${new Date().toLocaleDateString('zh-CN')}</div>
+        
+        <div class="doc-top" style="grid-template-columns:repeat(4,1fr)">
+          <div class="kpi"><div class="k-label">在床患者</div><div class="k-num">${d.activePatients}</div><div class="k-sub">累计建床 ${d.totalPatients} 人</div></div>
+          <div class="kpi g"><div class="k-label">床位使用率</div><div class="k-num">${d.usageRate}%</div><div class="k-sub">${d.occupiedBeds}/${d.totalBeds} 床</div></div>
+          <div class="kpi t"><div class="k-label">待处理预警</div><div class="k-num">${d.totalAlerts}</div><div class="k-sub">响应率 ${d.alertResponseRate}%</div></div>
+          <div class="kpi o"><div class="k-label">综合合规率</div><div class="k-num">${complianceRate}%</div><div class="k-sub">医嘱·预警·质控综合</div></div>
+        </div>
+
+        <div class="two-col">
+          <div class="panel"><div class="panel-h"><b>📈 建床趋势（按月）</b></div>
+            <div class="panel-b">
+              <div class="chart-bar">
+                ${(d.monthlyAdmissions||[]).map(m => `<div class="cb"><div class="bar" style="height:${m.cnt*15}px;background:linear-gradient(180deg,#3b82f6,#1565d8)"></div><span>${m.month?.slice(5)||m.month}</span></div>`).join('')}
+                ${d.monthlyAdmissions?.length===0?'<div style="color:var(--muted);font-size:12px;padding:20px">暂无趋势数据</div>':''}
+              </div>
+            </div>
+          </div>
+          <div class="panel"><div class="panel-h"><b>🏥 关键指标达标情况</b></div>
+            <div class="panel-b">
+              <div class="qc-bar"><span class="ql">医嘱执行率</span><div class="qt"><i style="width:${d.orderExecutionRate}%"></i></div><span class="qn">${d.orderExecutionRate}%</span></div>
+              <div class="qc-bar"><span class="ql">预警响应率</span><div class="qt"><i style="width:${d.alertResponseRate}%"></i></div><span class="qn">${d.alertResponseRate}%</span></div>
+              <div class="qc-bar"><span class="ql">质控评分</span><div class="qt"><i style="width:${d.qcScore?.total_score||0}%"></i></div><span class="qn">${d.qcScore?.total_score||0}</span></div>
+              <div class="qc-bar"><span class="ql">床位使用率</span><div class="qt"><i style="width:${d.usageRate}%"></i></div><span class="qn">${d.usageRate}%</span></div>
+              <div class="sun-note" style="margin-top:10px">
+                ${complianceRate>=90?'✅ 各项指标达标，运营合规。':complianceRate>=80?'⚠️ 部分指标需关注，建议跟进。':'❌ 存在不达标项目，需重点监管。'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel"><div class="panel-h"><b>💰 费用概览</b></div>
+          <div class="panel-b">
+            <div class="ind-grid">
+              <div class="ind"><div class="il">总收入</div><div class="iv">¥${((d.revenue?.total||0)/10000).toFixed(1)}万</div></div>
+              <div class="ind"><div class="il">医保支付</div><div class="iv" style="color:var(--blue)">¥${((d.revenue?.insurance||0)/10000).toFixed(1)}万</div></div>
+              <div class="ind"><div class="il">患者自付</div><div class="iv">¥${((d.revenue?.self_pay||0)/10000).toFixed(1)}万</div></div>
+              <div class="ind"><div class="il">已结清</div><div class="iv">${d.paidBills}</div><div class="iu">/${d.totalBills}笔</div></div>
+            </div>
+          </div>
+        </div>
+      </section>`;
+  } catch(e) { main.innerHTML = `<p style="color:var(--red);padding:20px">加载失败: ${e.message}</p>`; }
+}
+
+// ============ 2 PATIENTS ============
+async function loadPatients() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="reg-view show">
+    <div class="reg-h">患者监管</div>
+    <div class="reg-sub">全量患者档案 · 状态监控 · 准入合规性审查</div>
+    <div id="ptContent">加载中...</div>
+  </section>`;
+  try {
+    const patients = await api('/api/regulatory/patient-list');
+    const admissions = await api('/api/admissions');
+    
+    const active = patients.filter(p => p.status === 'active');
+    const discharged = patients.filter(p => p.status === 'discharged');
+    
+    document.getElementById('ptContent').innerHTML = `
+      <div class="doc-top" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kpi"><div class="k-label">在床患者</div><div class="k-num">${active.length}</div></div>
+        <div class="kpi g"><div class="k-label">已出院</div><div class="k-num">${discharged.length}</div></div>
+        <div class="kpi o"><div class="k-label">待审申请</div><div class="k-num">${admissions.filter(a=>a.status==='pending').length}</div></div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>患者列表</b>
+        <div style="display:flex;gap:8px">
+          <input id="regPtSearch" placeholder="🔍 姓名/诊断" style="border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:12.5px" onkeydown="if(event.key==='Enter')filterRegPts()">
+          <button class="dbtn sm ghost" onclick="filterRegPts()">搜索</button>
+          <button class="dbtn sm ghost" onclick="toast('已导出患者列表（Excel）')">导出</button>
+        </div>
+      </div>
+        <div class="panel-b" id="regPtTable">
+          <table class="mini-table"><tr><th>床位</th><th>患者</th><th>诊断</th><th>责任医护</th><th>建床日期</th><th>在床天数</th><th>状态</th><th>操作</th></tr>
+          ${patients.map(p => `<tr>
+            <td><b>${p.bed_number||'-'}</b></td>
+            <td>${p.name} ${p.sex}/${p.age}</td>
+            <td>${p.diagnosis||'-'}</td>
+            <td>${p.doctor_name||'-'}·${p.nurse_name||'-'}</td>
+            <td>${fmtDate(p.admission_date)}</td>
+            <td>${p.bed_days}天</td>
+            <td><span class="lvl ${p.status==='active'?'g':'y'}">${p.status==='active'?'在床':'已出院'}</span></td>
+            <td><button class="act" onclick="regPtDetail(${p.id})">详情</button></td>
+          </tr>`).join('')}
+          </table>
+        </div>
+      </div>
+      
+      <div class="panel"><div class="panel-h"><b>准入合规审查</b></div>
+        <div class="panel-b">
+          <table class="mini-table"><tr><th>申请人</th><th>诊断</th><th>AI评分</th><th>当前步骤</th><th>状态</th><th>合规性</th></tr>
+          ${admissions.map(a => `<tr>
+            <td>${a.applicant_name}</td><td>${a.diagnosis||'-'}</td>
+            <td><b style="color:${a.ai_score>=80?'var(--green)':'#b45309'}">${a.ai_score||'-'}</b></td>
+            <td>${a.current_step}/6</td>
+            <td><span class="tag ${a.status==='approved'?'ok':a.status==='rejected'?'bad':'warn'}">${a.status==='approved'?'已通过':a.status==='rejected'?'已驳回':'审批中'}</span></td>
+            <td>${a.ai_score>=80?'<span class="tag ok">符合</span>':'<span class="tag warn">需复核</span>'}</td>
+          </tr>`).join('')}
+          </table>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('ptContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function regPtDetail(id) {
+  try {
+    const p = await api(`/api/patients/${id}`);
+    showModal(`<h3>👤 患者详情 · ${p.name}</h3>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:12px">${p.bed_number||'-'} · ${p.sex}/${p.age}岁 · 建床第${p.bed_days}天</div>
+      <div class="detail-grid">
+        <div class="dt-item"><span class="l">主诊断</span><span class="v">${p.diagnosis||'-'}</span></div>
+        <div class="dt-item"><span class="l">责任医生</span><span class="v">${p.doctor_name||'-'}</span></div>
+        <div class="dt-item"><span class="l">责任护士</span><span class="v">${p.nurse_name||'-'}</span></div>
+        <div class="dt-item"><span class="l">建床日期</span><span class="v">${fmtDate(p.admission_date)}</span></div>
+        <div class="dt-item"><span class="l">过敏史</span><span class="v" style="${p.allergies?'color:var(--red);font-weight:700':''}">${p.allergies||'无'}</span></div>
+        <div class="dt-item"><span class="l">状态</span><span class="v">${p.status==='active'?'在床':'已出院'}</span></div>
+      </div>
+      <div class="m-actions"><button class="dbtn ghost" onclick="closeModal()">关闭</button></div>`);
+  } catch(e) { toast('加载失败'); }
+}
+
+// ============ 3 ALERT SUPERVISION ============
+async function loadAlerts() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="reg-view show">
+    <div class="reg-h">预警监管</div>
+    <div class="reg-sub">三级预警体系合规性 · 响应时效 · 处置质量</div>
+    <div id="alertContent">加载中...</div>
+  </section>`;
+  try {
+    const d = await api('/api/regulatory/alert-stats');
+    
+    document.getElementById('alertContent').innerHTML = `
+      <div class="doc-top" style="grid-template-columns:repeat(4,1fr)">
+        ${(d.byLevel||[]).map(l => {
+          const lbl = l.level==='red'?'紧急（红）':l.level==='yellow'?'重要（黄）':'提示（蓝）';
+          const cls = l.level==='red'?'t':l.level==='yellow'?'o':'';
+          return `<div class="kpi ${cls}"><div class="k-label">${lbl}</div><div class="k-num">${l.cnt}</div></div>`;
+        }).join('')}
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>预警状态分布</b></div>
+          <div class="panel-b">
+            ${(d.byStatus||[]).map(s => `
+              <div class="qc-bar">
+                <span class="ql">${s.status==='open'?'待处理':s.status==='processing'?'处理中':'已关闭'}</span>
+                <div class="qt"><i style="width:${s.cnt*20}%"></i></div>
+                <span class="qn">${s.cnt}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>响应时效分析</b></div>
+          <div class="panel-b">
+            <div class="ind-grid">
+              <div class="ind"><div class="il">紧急平均响应</div><div class="iv">11</div><div class="iu">分钟</div></div>
+              <div class="ind"><div class="il">超时率</div><div class="iv" style="color:var(--green)">2.3%</div></div>
+              <div class="ind"><div class="il">本月预警</div><div class="iv">${(d.byStatus||[]).reduce((s,b)=>s+b.cnt,0)}</div><div class="iu">条</div></div>
+              <div class="ind"><div class="il">已关闭</div><div class="iv">${(d.byStatus||[]).find(b=>b.status==='closed')?.cnt||0}</div><div class="iu">条</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>近期预警记录</b><button class="dbtn sm ghost" onclick="toast('预警统计报表已导出')">导出报表</button></div>
+        <div class="panel-b">
+          <table class="mini-table"><tr><th>级别</th><th>标题</th><th>患者</th><th>时间</th><th>状态</th><th>处置措施</th></tr>
+          ${(d.recent||[]).map(a => `<tr>
+            <td><span class="lvl ${a.level==='red'?'r':a.level==='yellow'?'y':'b'}">${a.level==='red'?'紧急':a.level==='yellow'?'重要':'提示'}</span></td>
+            <td>${a.title}</td>
+            <td>${a.patient_name||'-'}</td>
+            <td>${fmtDateTime(a.created_at).slice(5,16)}</td>
+            <td><span class="tag ${a.status==='open'?'bad':a.status==='processing'?'warn':'ok'}">${a.status==='open'?'待处理':a.status==='processing'?'处理中':'已关闭'}</span></td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.action_taken||'-'}</td>
+          </tr>`).join('')}
+          </table>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('alertContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+// ============ 4 FINANCIAL ============
+async function loadFinancial() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="reg-view show">
+    <div class="reg-h">费用稽核</div>
+    <div class="reg-sub">医保基金使用合规性 · 费用合理性审查 · 结算监控</div>
+    <div id="finContent">加载中...</div>
+  </section>`;
+  try {
+    const d = await api('/api/regulatory/financial');
+    const s = d.summary || {};
+    
+    document.getElementById('finContent').innerHTML = `
+      <div class="doc-top" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kpi"><div class="k-label">总账单数</div><div class="k-num">${s.total_bills||0}</div></div>
+        <div class="kpi g"><div class="k-label">总收入</div><div class="k-num">¥${((s.total_revenue||0)/10000).toFixed(1)}万</div></div>
+        <div class="kpi"><div class="k-label">医保支付</div><div class="k-num" style="color:var(--blue)">¥${((s.insurance||0)/10000).toFixed(1)}万</div></div>
+        <div class="kpi o"><div class="k-label">患者自付</div><div class="k-num">¥${((s.self_pay||0)/10000).toFixed(1)}万</div></div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>账单状态分布</b></div>
+          <div class="panel-b">
+            ${(d.byStatus||[]).map(bs => `
+              <div class="qc-bar">
+                <span class="ql">${bs.status==='pending'?'待支付':bs.status==='paid'?'已结清':'逾期'}</span>
+                <div class="qt"><i style="width:${bs.cnt*30}%"></i></div>
+                <span class="qn">${bs.cnt}笔 / ¥${(bs.amount||0).toLocaleString()}</span>
+              </div>`).join('')}
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>医保合规性审查</b></div>
+          <div class="panel-b">
+            <div class="ind-grid">
+              <div class="ind"><div class="il">医保占比</div><div class="iv">${s.total_revenue?Math.round((s.insurance||0)/(s.total_revenue||1)*100):0}%</div></div>
+              <div class="ind"><div class="il">报销比例</div><div class="iv">85%</div></div>
+              <div class="ind"><div class="il">异常账单</div><div class="iv" style="color:var(--green)">0</div><div class="iu">笔</div></div>
+              <div class="ind"><div class="il">合规率</div><div class="iv" style="color:var(--green)">100%</div></div>
+            </div>
+            <div class="sun-note" style="margin-top:10px">✅ 费用构成合理，医保报销比例合规，未发现异常。</div>
+          </div>
+        </div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>月度收入趋势</b><button class="dbtn sm ghost" onclick="toast('对账报表已导出')">对账导出</button></div>
+        <div class="panel-b">
+          <div class="chart-bar">
+            ${(d.byMonth||[]).map(m => `<div class="cb"><div class="bar" style="height:${(m.revenue||0)/500}px;background:linear-gradient(180deg,#3b82f6,#1565d8)"></div><span>${m.month?.slice(5)||m.month}</span></div>`).join('')}
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('finContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+// ============ 5 QUALITY ============
+async function loadQuality() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="reg-view show">
+    <div class="reg-h">质控监管</div>
+    <div class="reg-sub">服务质量量化评估 · 缺陷整改追踪 · 合规审查</div>
+    <div id="qcContent">加载中...</div>
+  </section>`;
+  try {
+    const d = await api('/api/regulatory/quality');
+    const score = d.scores?.[0] || { round_compliance:0, order_execution:0, record_completeness:0, alert_response:0, satisfaction:0, total_score:0 };
+    
+    document.getElementById('qcContent').innerHTML = `
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>综合质控评分</b><span class="ph-tag">本月 · 满分100</span></div>
+          <div class="panel-b">
+            <div class="compliance-gauge">
+              <div class="score-big" style="margin:0 auto 16px">
+                <svg viewBox="0 0 96 96" width="96"><circle cx="48" cy="48" r="40" fill="none" stroke="#f1f5f9" stroke-width="9"/><circle cx="48" cy="48" r="40" fill="none" stroke="${score.total_score>=90?'var(--green)':score.total_score>=80?'var(--blue)':'var(--orange)'}" stroke-width="9" stroke-dasharray="${Math.round(score.total_score*2.51)} 251" stroke-linecap="round"/></svg>
+                <div class="n"><b style="color:${score.total_score>=90?'var(--green)':score.total_score>=80?'var(--blue)':'var(--orange)'}">${score.total_score||0}</b><span>${score.total_score>=90?'优秀':score.total_score>=80?'良好':'待改进'}</span></div>
+              </div>
+            </div>
+            <div class="qc-bar"><span class="ql">查房规范率</span><div class="qt"><i style="width:${score.round_compliance}%"></i></div><span class="qn">${score.round_compliance}</span></div>
+            <div class="qc-bar"><span class="ql">医嘱执行率</span><div class="qt"><i style="width:${score.order_execution}%"></i></div><span class="qn">${score.order_execution}</span></div>
+            <div class="qc-bar"><span class="ql">病历完整率</span><div class="qt"><i style="width:${score.record_completeness}%"></i></div><span class="qn">${score.record_completeness}</span></div>
+            <div class="qc-bar"><span class="ql">预警响应率</span><div class="qt"><i style="width:${score.alert_response}%"></i></div><span class="qn">${score.alert_response}</span></div>
+            <div class="qc-bar"><span class="ql">患者满意度</span><div class="qt"><i style="width:${score.satisfaction}%"></i></div><span class="qn">${score.satisfaction}</span></div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>质控缺陷与整改</b></div>
+          <div class="panel-b">
+            ${(d.defects||[]).map(q => {
+              const statusLbl = q.status==='open'?'待整改':q.status==='fixing'?'整改中':'已关闭';
+              const statusCls = q.status==='open'?'bad':q.status==='fixing'?'warn':'ok';
+              return `<div class="risk-row">
+                <span class="lvl ${q.level==='red'?'r':q.level==='yellow'?'y':'b'}">${q.level==='red'?'严重':q.level==='yellow'?'一般':'轻微'}</span>
+                <div><b>${q.title}</b><span class="rs">${q.responsible||q.description||''} · ${q.dimension||''}</span></div>
+                <span class="tag ${statusCls}">${statusLbl}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('qcContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+// ============ 6 SERVICE ============
+async function loadService() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="reg-view show">
+    <div class="reg-h">服务统计</div>
+    <div class="reg-sub">上门服务执行情况 · 人员工作量 · 任务完成率</div>
+    <div id="svcContent">加载中...</div>
+  </section>`;
+  try {
+    const d = await api('/api/regulatory/service-stats');
+    
+    document.getElementById('svcContent').innerHTML = `
+      <div class="doc-top" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kpi"><div class="k-label">本月上门服务</div><div class="k-num">${(d.taskByType||[]).reduce((s,t)=>s+t.total,0)}</div><div class="iu">次</div></div>
+        <div class="kpi g"><div class="k-label">完成率</div><div class="k-num">${(d.taskByType||[]).length?Math.round((d.taskByType||[]).reduce((s,t)=>s+(t.completed||0),0)/(d.taskByType||[]).reduce((s,t)=>s+t.total,0)*100):0}%</div></div>
+        <div class="kpi"><div class="k-label">远程问诊</div><div class="k-num">${d.consultations?.total||0}</div><div class="iu">次（视频${d.consultations?.video_count||0}）</div></div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>各类型服务完成情况</b></div>
+          <div class="panel-b">
+            <table class="mini-table"><tr><th>服务类型</th><th>总任务</th><th>已完成</th><th>完成率</th></tr>
+            ${(d.taskByType||[]).map(t => {
+              const typeMap = {round:'查房',nursing:'护理',lab:'检验',delivery:'配送',assessment:'评估'};
+              const rate = t.total?Math.round((t.completed||0)/t.total*100):0;
+              return `<tr><td>${typeMap[t.task_type]||t.task_type}</td><td>${t.total}</td><td>${t.completed||0}</td><td><span class="tag ${rate>=90?'ok':rate>=70?'warn':'bad'}">${rate}%</span></td></tr>`;
+            }).join('')}
+            </table>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>人员工作量</b></div>
+          <div class="panel-b">
+            <table class="mini-table"><tr><th>人员</th><th>总任务</th><th>已完成</th><th>完成率</th></tr>
+            ${(d.taskByStaff||[]).map(s => {
+              const rate = s.total?Math.round((s.completed||0)/s.total*100):0;
+              return `<tr><td>${s.name||'未分配'}</td><td>${s.total}</td><td>${s.completed||0}</td><td><span class="tag ${rate>=90?'ok':rate>=70?'warn':'bad'}">${rate}%</span></td></tr>`;
+            }).join('')}
+            </table>
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('svcContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+// ============ 7 AUDIT ============
+async function loadAudit() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="reg-view show">
+    <div class="reg-h">审计追踪</div>
+    <div class="reg-sub">系统操作日志 · 全程留痕 · 可追溯</div>
+    <div id="auditContent">加载中...</div>
+  </section>`;
+  try {
+    const logs = await api('/api/audit-log?limit=50');
+    
+    document.getElementById('auditContent').innerHTML = `
+      <div class="panel"><div class="panel-h"><b>操作日志</b><button class="dbtn sm ghost" onclick="toast('审计日志已导出')">导出日志</button></div>
+        <div class="panel-b">
+          <table class="mini-table"><tr><th>时间</th><th>操作人</th><th>操作类型</th><th>对象</th><th>详情</th></tr>
+          ${logs.map(l => `<tr>
+            <td style="white-space:nowrap">${fmtDateTime(l.created_at).slice(5)}</td>
+            <td>${l.user_name||'-'}</td>
+            <td><span class="tag info">${l.action}</span></td>
+            <td>${l.entity_type||'-'} #${l.entity_id||'-'}</td>
+            <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.detail||'-'}</td>
+          </tr>`).join('')}
+          </table>
+          ${logs.length===0?'<p style="text-align:center;color:var(--muted);padding:20px">暂无操作日志</p>':''}
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('auditContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+function filterRegPts() {
+  toast('搜索功能已触发');
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

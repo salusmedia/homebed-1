@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭病床管理系统 · 温州AI云医院</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+/* ===== 家庭病床专属样式（复用主站变量与组件，补充本系统所需） ===== */
+.fb-shell{display:grid;grid-template-columns:212px 1fr;min-height:calc(100vh - 62px)}
+.fb-side{background:#fff;border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:62px;height:calc(100vh - 62px);overflow-y:auto}
+.fb-side .who{display:flex;gap:9px;align-items:center;padding:6px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.fb-side .who .ava{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#1565d8,#3b82f6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.fb-side .who b{font-size:13px;display:block}
+.fb-side .who span{font-size:11px;color:var(--muted)}
+.fb-nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;font-size:13px;padding:10px 11px;border-radius:9px;color:#475569;margin-bottom:2px;transition:.15s}
+.fb-nav button .ic{font-size:15px;width:20px;text-align:center}
+.fb-nav button:hover{background:#f1f5f9}
+.fb-nav button.on{background:#e8f0fe;color:var(--blue-dark);font-weight:700}
+.fb-nav button .nbadge{margin-left:auto;background:#ef4444;color:#fff;font-size:10px;border-radius:999px;padding:1px 6px;font-weight:700}
+.fb-main{padding:22px 26px 50px;overflow-x:hidden;background:var(--bg)}
+.fb-view{display:none}
+.fb-view.show{display:block}
+.fb-h{font-size:21px;font-weight:800;margin-bottom:3px}
+.fb-sub{font-size:13px;color:var(--muted);margin-bottom:18px}
+.fb-mode{display:inline-flex;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px;box-shadow:var(--shadow)}
+.fb-mode button{font-size:13px;padding:8px 18px;border-radius:999px;color:#64748b}
+.fb-mode button.on{background:var(--blue);color:#fff;font-weight:700}
+.bed-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.prog{height:9px;background:#eef2f6;border-radius:99px;overflow:hidden;margin-top:7px}
+.prog i{display:block;height:100%;border-radius:99px}
+.kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:start}
+.kcol{background:#f8fafc;border:1px solid var(--line);border-radius:12px;padding:10px}
+.kcol h5{font-size:12.5px;margin-bottom:9px;display:flex;justify-content:space-between;align-items:center}
+.kcol h5 .cnt{background:#e2e8f0;color:#475569;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px}
+.ktask{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-bottom:8px;cursor:grab;font-size:12px}
+.ktask:last-child{margin-bottom:0}
+.ktask b{font-size:12.5px;display:block}
+.ktask span{font-size:10.5px;color:var(--muted)}
+.ktask .kt-type{font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:5px;display:inline-block;margin-top:5px}
+.kt-cf{background:#e8f0fe;color:#1565d8}.kt-hl{background:#f0fdf4;color:#15803d}.kt-jy{background:#fef3e2;color:#b45309}.kt-yp{background:#f5f0ff;color:#7c3aed}.kt-sf{background:#fef2f2;color:#dc2626}
+.fb-map{height:230px;border-radius:12px;background:linear-gradient(135deg,#e8eef6,#dfeae4);position:relative;overflow:hidden;border:1px solid var(--line)}
+.fb-map .road{position:absolute;background:#cbd5e1}
+.fb-map .pin{position:absolute;width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+.fb-map .pin span{transform:rotate(45deg);font-size:13px}
+.fb-map .moving{transition:left 3s linear,top 3s linear}
+.score-big{width:96px;height:96px;position:relative;flex:none}
+.score-big svg{transform:rotate(-90deg)}
+.score-big .n{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.score-big .n b{font-size:26px}
+.score-big .n span{font-size:9px;color:var(--muted)}
+.qc-bar{display:flex;align-items:center;gap:10px;margin-bottom:9px;font-size:12.5px}
+.qc-bar .ql{width:120px;color:#475569;flex:none}
+.qc-bar .qt{flex:1;height:9px;background:#eef2f6;border-radius:99px;overflow:hidden}
+.qc-bar .qt i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#1565d8,#0aa17e)}
+.qc-bar .qn{width:42px;text-align:right;font-weight:700;color:#1565d8;flex:none}
+.vital-pick{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.vital-pick button{font-size:11.5px;padding:6px 13px;border-radius:999px;background:#f1f5f9;color:#475569;border:1px solid transparent}
+.vital-pick button.on{background:var(--teal-light);color:#00795f;border-color:#9ad6c6;font-weight:700}
+.src-pill{font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:5px}
+.src-nurse{background:#e8f0fe;color:#1565d8}.src-self{background:#fef3e2;color:#b45309}.src-dev{background:#f0fdf4;color:#15803d}
+.flow6{display:flex;margin:6px 0 14px}
+.flow6 .f{flex:1;text-align:center;position:relative;font-size:10.5px;color:#94a3b8}
+.flow6 .f::before{content:attr(data-n);display:block;width:26px;height:26px;border-radius:50%;background:#e2e8f0;color:#94a3b8;margin:0 auto 5px;line-height:26px;font-size:12px;font-weight:800}
+.flow6 .f::after{content:"";position:absolute;top:13px;left:calc(50% + 16px);right:calc(-50% + 16px);height:2px;background:#e2e8f0}
+.flow6 .f:last-child::after{display:none}
+.flow6 .f.done{color:#15803d}.flow6 .f.done::before{background:#16a34a;content:"✓";color:#fff}
+.flow6 .f.cur{color:#1565d8;font-weight:700}.flow6 .f.cur::before{background:#1565d8;color:#fff}
+.alert-card{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:12px 14px;margin-bottom:10px;border:1px solid}
+.alert-card.red{background:#fff1f0;border-color:#fecaca}
+.alert-card.yel{background:#fff7e6;border-color:#fde68a}
+.alert-card.blue{background:#eff6ff;border-color:#bfdbfe}
+.alert-card .lvtag{font-size:10px;font-weight:800;padding:3px 9px;border-radius:6px;white-space:nowrap;flex:none}
+.alert-card.red .lvtag{background:#fee2e2;color:#dc2626}
+.alert-card.yel .lvtag{background:#fef3c7;color:#b45309}
+.alert-card.blue .lvtag{background:#dbeafe;color:#1565d8}
+.alert-card b{font-size:13px}
+.alert-card .ad{font-size:11.5px;color:#64748b;line-height:1.6;margin-top:3px}
+.fb-form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.fb-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#64748b}
+.fb-form input,.fb-form select,.fb-form textarea{border:1px solid var(--line);border-radius:9px;padding:8px 11px;font-size:13px;color:#334155;background:#fff;font-family:inherit}
+.fb-form .full{grid-column:1/-1}
+.fee-row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed #eef1f5;font-size:13px}
+.fee-row:last-child{border:none}
+.fee-total{background:linear-gradient(135deg,#f0fdf4,#ecfeff);border:1px solid #a7f3d0;border-radius:12px;padding:14px;margin-bottom:14px}
+.fee-total .ft{display:flex;justify-content:space-between;padding:7px 0;font-size:13.5px}
+.fee-total .ft:last-child{border-top:1px dashed #a7f3d0;margin-top:4px;padding-top:9px;font-weight:800;color:#15803d;font-size:15px}
+.chat-area{display:flex;flex-direction:column;height:440px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.chat-scroll{flex:1;overflow-y:auto;padding:14px;background:#f8fafc;display:flex;flex-direction:column;gap:10px}
+.cmsg{max-width:74%;font-size:12.5px;line-height:1.7;padding:10px 13px;border-radius:13px;white-space:pre-line}
+.cmsg.pt{background:#fff;border:1px solid var(--line);align-self:flex-start;border-top-left-radius:4px}
+.cmsg.doc{background:var(--blue);color:#fff;align-self:flex-end;border-top-right-radius:4px}
+.cmsg.sys{background:#fffbeb;border:1px solid #fde68a;color:#92400e;align-self:center;font-size:11px;text-align:center;max-width:90%}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.dt-item{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #eef1f5;font-size:12.5px}
+.dt-item .l{color:#94a3b8}
+.dt-item .v{font-weight:600;text-align:right}
+/* 小程序端 */
+.mp-wrap{display:grid;grid-template-columns:390px 1fr;gap:34px;align-items:start}
+.mp-side h3{font-size:17px;margin-bottom:12px}
+@media (max-width:1080px){
+  .fb-shell{grid-template-columns:1fr}
+  .fb-side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:4px}
+  .fb-side .who{width:100%;border-bottom:none}
+  .fb-nav{display:flex;flex-wrap:wrap;gap:4px}
+  .fb-nav button{width:auto}
+  .bed-grid,.kanban,.fb-form{grid-template-columns:repeat(2,1fr)}
+  .mp-wrap{grid-template-columns:1fr}
+  .mp-side{order:2}
+  .detail-grid{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .bed-grid,.kanban,.fb-form{grid-template-columns:1fr}
+  .fb-main{padding:16px 12px 40px}
+  .phone{width:100%;max-width:390px}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="logo"><span class="mark">🛏️</span><span>家庭病床管理系统 <small>温州AI云医院 · PC后台＋小程序双端 · 数据为模拟</small></span></div>
+    <div class="fb-mode" style="margin-left:auto">
+      <button class="on" id="modePc" onclick="fbMode('pc')">🖥 PC后台</button>
+      <button id="modeMp" onclick="fbMode('mp')">📱 小程序端</button>
+    </div>
+    <a href="../index.html" class="demo-tag" style="margin-left:14px;text-decoration:none;color:#fff;background:rgba(255,255,255,.18);padding:6px 12px;border-radius:999px;font-size:12px">← 返回AI云医院主站</a>
+  </div>
+</header>
+
+<!-- ============ PC 后台 ============ -->
+<div id="fbPc">
+<div class="fb-shell">
+  <aside class="fb-side">
+    <div class="who"><span class="ava">陈</span><div><b>陈医生</b><span>家庭病床科 · 主治医师</span></div></div>
+    <nav class="fb-nav">
+      <button class="on" data-v="dash" onclick="fbNav('dash',this)"><span class="ic">📊</span>运营看板</button>
+      <button data-v="patient" onclick="fbNav('patient',this)"><span class="ic">👥</span>患者管理</button>
+      <button data-v="admit" onclick="fbNav('admit',this)"><span class="ic">📝</span>准入审核 <em class="nbadge">4</em></button>
+      <button data-v="order" onclick="fbNav('order',this)"><span class="ic">💊</span>医嘱管理</button>
+      <button data-v="task" onclick="fbNav('task',this)"><span class="ic">🚗</span>任务调度</button>
+      <button data-v="vital" onclick="fbNav('vital',this)"><span class="ic">📈</span>体征监测</button>
+      <button data-v="alert" onclick="fbNav('alert',this)"><span class="ic">🚨</span>预警中心 <em class="nbadge" id="alertNav">3</em></button>
+      <button data-v="tele" onclick="fbNav('tele',this)"><span class="ic">💬</span>远程问诊</button>
+      <button data-v="fee" onclick="fbNav('fee',this)"><span class="ic">💰</span>费用结算</button>
+      <button data-v="qc" onclick="fbNav('qc',this)"><span class="ic">🏆</span>质控管理</button>
+    </nav>
+  </aside>
+  <main class="fb-main">
+
+    <!-- 1 运营看板 -->
+    <section class="fb-view show" id="fb-dash">
+      <div class="fb-h">运营看板</div>
+      <div class="fb-sub">实时运营数据总览 · 家庭病床科 · 2026-06-13</div>
+      <div class="doc-top">
+        <div class="kpi"><div class="k-label">当前在床患者</div><div class="k-num">86</div><div class="k-sub" style="color:#15803d">↑ 4 较昨日 · 点击查看列表</div></div>
+        <div class="kpi g"><div class="k-label">今日完成服务</div><div class="k-num">142<span style="font-size:13px;color:#94a3b8">/156</span></div><div class="k-sub">完成率 91% </div></div>
+        <div class="kpi t"><div class="k-label">待处理预警</div><div class="k-num" id="dashAlert">3</div><div class="k-sub"><span style="color:#dc2626">1红</span> · 1黄 · 1蓝 → 预警中心</div></div>
+        <div class="kpi o"><div class="k-label">本月服务收入</div><div class="k-num">¥38.6万</div><div class="k-sub" style="color:#15803d">↑ 12.4% 环比</div></div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>🛏️ 床位状态分布</b><span class="ph-tag">使用率 86%</span></div>
+          <div class="panel-b" style="padding-top:14px">
+            <div class="bed-grid">
+              <div class="ind"><div class="il">在床</div><div class="iv" style="color:#1565d8">86</div><div class="iu">71.7%</div></div>
+              <div class="ind"><div class="il">空床</div><div class="iv" style="color:#16a34a">14</div><div class="iu">11.7%</div></div>
+              <div class="ind"><div class="il">待审核</div><div class="iv" style="color:#f59e0b">12</div><div class="iu">10.0%</div></div>
+              <div class="ind"><div class="il">暂停服务</div><div class="iv" style="color:#94a3b8">8</div><div class="iu">6.6%</div></div>
+            </div>
+            <div class="prog"><i style="width:86%;background:linear-gradient(90deg,#1565d8,#0aa17e)"></i></div>
+            <p class="sun-note" style="margin-top:9px">⚠️ 床位使用率 86%，接近 90% 扩容阈值，建议关注准入节奏。</p>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>📋 今日服务任务进度</b></div>
+          <div class="panel-b" style="padding-top:14px">
+            <div class="qc-bar"><span class="ql">医生查房</span><div class="qt"><i style="width:88%"></i></div><span class="qn">44/50</span></div>
+            <div class="qc-bar"><span class="ql">护理操作</span><div class="qt"><i style="width:92%"></i></div><span class="qn">58/63</span></div>
+            <div class="qc-bar"><span class="ql">采样检验</span><div class="qt"><i style="width:78%"></i></div><span class="qn">25/32</span></div>
+            <div class="qc-bar"><span class="ql">药品配送</span><div class="qt"><i style="width:100%"></i></div><span class="qn">15/15</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>🚨 今日预警速览</b><button class="dbtn sm" onclick="fbNav('alert',document.querySelector('[data-v=alert]'))">进入预警中心 →</button></div>
+          <div class="panel-b" style="padding-top:10px" id="dashAlertList"></div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>📈 近7日服务趋势</b><button class="dbtn sm ghost" onclick="toast('日/周/月报表已导出（Excel＋PDF）')">导出报表</button></div>
+          <div class="panel-b" style="padding-top:14px">
+            <div class="income-bar">
+              <div class="ib"><i style="height:55px"></i>周一</div><div class="ib"><i style="height:68px"></i>周二</div>
+              <div class="ib"><i style="height:62px"></i>周三</div><div class="ib"><i style="height:80px"></i>周四</div>
+              <div class="ib"><i style="height:72px"></i>周五</div><div class="ib"><i style="height:48px"></i>周六</div>
+              <div class="ib"><i style="height:90px;background:linear-gradient(180deg,#3b82f6,#1565d8)"></i>今日</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 患者管理 -->
+    <section class="fb-view" id="fb-patient">
+      <div class="fb-h">患者管理</div>
+      <div class="fb-sub">在床患者档案、状态追踪与转归记录 · 系统核心数据基础</div>
+      <div class="panel"><div class="panel-h"><b>在床患者列表</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input placeholder="🔍 床位号/姓名/诊断" style="border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:12.5px">
+          <select style="border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:12.5px"><option>全部状态</option><option>预警</option><option>观察</option><option>逾期</option></select>
+          <button class="dbtn sm ghost" onclick="toast('已按预警级别排序')">排序</button>
+          <button class="dbtn sm ghost" onclick="toast('已批量导出患者信息（Excel/PDF）')">批量导出</button>
+        </div>
+      </div>
+        <div class="panel-b" id="ptTable"></div>
+      </div>
+    </section>
+
+    <!-- 3 准入审核 -->
+    <section class="fb-view" id="fb-admit">
+      <div class="fb-h">准入审核</div>
+      <div class="fb-sub">申请→初筛→审批→签约→首次评估→建床 全流程合规准入</div>
+      <div class="panel"><div class="panel-h"><b>准入流程 · 王建国 申请</b><span class="lvl y">审批中</span></div>
+        <div class="panel-b">
+          <div class="flow6">
+            <div class="f done" data-n="1">在线申请</div>
+            <div class="f done" data-n="2">社区初筛</div>
+            <div class="f cur" data-n="3">医院审批</div>
+            <div class="f" data-n="4">电子签约</div>
+            <div class="f" data-n="5">首次评估</div>
+            <div class="f" data-n="6">正式建床</div>
+          </div>
+          <div class="two-col" style="margin-top:6px">
+            <div>
+              <div class="panel-h" style="padding:0 0 10px"><b style="font-size:13.5px;color:#1565d8">🤖 AI 适应症评分</b></div>
+              <div class="score-wrap">
+                <div class="score-big">
+                  <svg viewBox="0 0 96 96" width="96"><circle cx="48" cy="48" r="40" fill="none" stroke="#f1f5f9" stroke-width="9"/><circle cx="48" cy="48" r="40" fill="none" stroke="#16a34a" stroke-width="9" stroke-dasharray="214 251" stroke-linecap="round"/></svg>
+                  <div class="n"><b style="color:#15803d">85</b><span>适合建床</span></div>
+                </div>
+                <div style="flex:1;font-size:11.5px;color:#475569;line-height:1.9">疾病严重度 <b>22</b>/25 · 行动能力 <b>20</b>/25 · 居家条件 <b>23</b>/25 · 家属支持 <b>20</b>/25<br><span style="color:#15803d">综合 85 分，AI 建议：符合家庭病床准入标准。</span></div>
+              </div>
+            </div>
+            <div>
+              <div class="panel-h" style="padding:0 0 10px"><b style="font-size:13.5px">社区医生初筛意见</b></div>
+              <p class="sun-note" style="margin:0">周医生（南汇社区）：患者脑梗恢复期，长期卧床需连续康复护理，居家具备照护条件，<b>建议准入</b>。已上传出院小结、影像报告。</p>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px"><button class="dbtn" onclick="admitPass()">✓ 审批通过</button><button class="dbtn warn" onclick="toast('已驳回并填写理由，申请人收到微信通知')">驳回</button><button class="dbtn ghost" onclick="toast('已调阅出院小结与影像报告')">查看材料</button></div>
+          <div id="admitResult"></div>
+        </div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>待审申请队列</b><span class="ph-tag">环节超时自动微信提醒负责人</span></div>
+        <div class="panel-b">
+          <table class="mini-table">
+            <tr><th>申请人</th><th>诊断</th><th>AI评分</th><th>当前环节</th><th>提交时间</th><th>状态</th></tr>
+            <tr><td>王建国 · 68岁</td><td>脑梗恢复期</td><td><b style="color:#15803d">85</b></td><td>医院审批</td><td>06-12 09:20</td><td><span class="tag warn">审批中</span></td></tr>
+            <tr><td>李秀兰 · 74岁</td><td>糖尿病足</td><td><b style="color:#15803d">82</b></td><td>社区初筛</td><td>06-12 14:30</td><td><span class="tag info">初筛中</span></td></tr>
+            <tr><td>张永福 · 81岁</td><td>慢阻肺居家氧疗</td><td><b style="color:#b45309">76</b></td><td>待签约</td><td>06-11 16:00</td><td><span class="tag warn">待签约</span></td></tr>
+            <tr><td>陈桂芳 · 79岁</td><td>髋关节术后</td><td><b style="color:#15803d">88</b></td><td>首次评估</td><td>06-11 10:15</td><td><span class="tag ok">待评估</span></td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 医嘱管理 -->
+    <section class="fb-view" id="fb-order">
+      <div class="fb-h">医嘱管理</div>
+      <div class="fb-sub">医生开立 · 护士执行 · 药师审核 完整闭环（用药/护理/检验）</div>
+      <div class="panel"><div class="panel-h"><b>陈志远（3床）· 当前医嘱</b><button class="dbtn sm" onclick="openOrderModal()">＋ 开立医嘱</button></div>
+        <div class="panel-b">
+          <table class="mini-table">
+            <tr><th>类型</th><th>医嘱内容</th><th>频次</th><th>执行状态</th><th>双签</th></tr>
+            <tr><td><span class="tag info">长期·用药</span></td><td>氨氯地平片 5mg po</td><td>qd</td><td><span class="tag ok">已执行</span></td><td>陈/李 ✓</td></tr>
+            <tr><td><span class="tag info">长期·用药</span></td><td>二甲双胍 0.5g po</td><td>bid</td><td><span class="tag warn">待执行 14:00</span></td><td>陈/李 ✓</td></tr>
+            <tr><td><span class="tag" style="background:#f0fdf4;color:#15803d">护理</span></td><td>血压血糖监测</td><td>每日</td><td><span class="tag ok">护士已签到</span></td><td>—</td></tr>
+            <tr><td><span class="tag" style="background:#f5f0ff;color:#7c3aed">检验</span></td><td>糖化血红蛋白</td><td>临时</td><td><span class="tag bad" style="background:#fef2f2;color:#dc2626">结果异常↑</span></td><td>陈 ✓</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>⏰ 药品断档预警</b></div>
+          <div class="panel-b" style="padding-top:10px">
+            <div class="alert-card yel"><span class="lvtag">不足2天</span><div style="flex:1"><b>陈志远（3床）· 氨氯地平</b><div class="ad">剩余 1.5 天用量，建议立即发起配送</div></div><button class="act" onclick="this.textContent='已申请';toast('药品配送申请已提交，护士接单中')">申请配送</button></div>
+            <div class="alert-card blue"><span class="lvtag">充足</span><div style="flex:1"><b>林秀英（7床）· 胰岛素</b><div class="ad">剩余 9 天用量</div></div></div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>用药提醒推送</b><span class="ph-tag">到点微信推送患者/家属</span></div>
+          <div class="panel-b" style="padding-top:10px">
+            <div class="risk-row"><span class="lvl b">14:00</span><div><b>陈志远 · 二甲双胍 0.5g</b><span class="rs">餐后服用 · 家属端将提前15分钟收到提醒</span></div><span class="act done">已排程</span></div>
+            <div class="risk-row"><span class="lvl b">20:00</span><div><b>陈志远 · 阿托伐他汀 20mg</b><span class="rs">睡前服用</span></div><span class="act done">已排程</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 任务调度 -->
+    <section class="fb-view" id="fb-task">
+      <div class="fb-h">任务调度</div>
+      <div class="fb-sub">统一调度上门服务任务 · 智能派单 · 实时地图追踪 · GPS签到核验</div>
+      <div class="panel"><div class="panel-h"><b>任务看板</b><div style="display:flex;gap:8px"><button class="dbtn sm" onclick="smartDispatch()">🤖 智能派单</button><button class="dbtn sm ghost" onclick="toast('任务统计：今日完成率91%，张护士工作量第一')">任务统计</button></div></div>
+        <div class="panel-b" style="padding-top:14px">
+          <div class="kanban">
+            <div class="kcol"><h5>待派单 <span class="cnt" id="kc0">3</span></h5><div id="kcol0"></div></div>
+            <div class="kcol"><h5>进行中 <span class="cnt">2</span></h5>
+              <div class="ktask"><b>李秀兰 · 换药</b><span>张护士 · 前往中</span><span class="kt-type kt-hl">护理</span></div>
+              <div class="ktask"><b>王建国 · 首次评估</b><span>陈医生 · 已到达</span><span class="kt-type kt-cf">查房</span></div>
+            </div>
+            <div class="kcol"><h5>已完成 <span class="cnt">5</span></h5>
+              <div class="ktask"><b>陈志远 · 血压监测</b><span>09:15 完成 · 已签到</span><span class="kt-type kt-hl">护理</span></div>
+              <div class="ktask"><b>林秀英 · 药品配送</b><span>10:02 送达</span><span class="kt-type kt-yp">药品</span></div>
+            </div>
+            <div class="kcol"><h5>异常逾期 <span class="cnt" style="background:#fee2e2;color:#dc2626">1</span></h5>
+              <div class="ktask" style="border-color:#fecaca"><b>赵国强 · 查房</b><span style="color:#dc2626">超时 35 分钟未签到</span><span class="kt-type kt-cf">查房</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>🗺️ 实时服务地图</b><span class="ph-tag">医护位置·路线·预计到达</span></div>
+          <div class="panel-b" style="padding-top:14px">
+            <div class="fb-map">
+              <div class="road" style="left:0;top:110px;width:100%;height:6px"></div>
+              <div class="road" style="left:160px;top:0;width:6px;height:100%"></div>
+              <div class="road" style="left:300px;top:0;width:6px;height:100%"></div>
+              <div class="pin moving" id="nursePin" style="left:40px;top:90px;background:#1565d8"><span>🚗</span></div>
+              <div class="pin" style="left:290px;top:60px;background:#16a34a"><span>🏠</span></div>
+              <div class="pin" style="left:150px;top:150px;background:#f59e0b"><span>🏠</span></div>
+              <div style="position:absolute;right:10px;bottom:8px;font-size:11px;color:#475569;background:rgba(255,255,255,.85);border-radius:8px;padding:5px 9px">张护士 → 李秀兰家 · 预计 <b>8分钟</b>到达</div>
+            </div>
+            <button class="dbtn sm ghost" style="margin-top:10px" onclick="moveNurse()">▶ 模拟行进</button>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>📍 到达签到（GPS核验）</b></div>
+          <div class="panel-b" style="padding-top:12px">
+            <div class="risk-row"><span class="lvl g">✓核验</span><div><b>张护士 · 李秀兰家</b><span class="rs">GPS 偏差 12m（≤500m）· 09:40 签到成功</span></div></div>
+            <div class="risk-row"><span class="lvl r">异常</span><div><b>刘护士 · 赵国强家</b><span class="rs">GPS 偏差 680m，超出范围 → 触发签到异常预警</span></div><button class="act" onclick="toast('已通知刘护士核实位置并重新签到')">核实</button></div>
+            <p class="sun-note" style="margin-top:8px">护士完成任务后填报执行内容（体征/处置）并拍照上传作为服务凭证。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 体征监测 -->
+    <section class="fb-view" id="fb-vital">
+      <div class="fb-h">体征监测</div>
+      <div class="fb-sub">多来源采集（护士/患者自报/蓝牙设备）· 趋势分析 · AI辅助异常识别</div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>陈志远（3床）· 体征趋势</b><button class="dbtn sm ghost" onclick="bleSync()">🔵 蓝牙同步</button></div>
+          <div class="panel-b" style="padding-top:14px">
+            <div class="vital-pick" id="vpick">
+              <button class="on" onclick="setVital(0,this)">血压</button>
+              <button onclick="setVital(1,this)">血糖</button>
+              <button onclick="setVital(2,this)">心率</button>
+              <button onclick="setVital(3,this)">血氧</button>
+              <button onclick="setVital(4,this)">体温</button>
+            </div>
+            <div id="vitalChart"></div>
+            <p class="ai-note" id="vitalAI"></p>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>历史记录时间轴</b><button class="dbtn sm ghost" onclick="toast('体征PDF报告已生成并推送家属微信')">生成报告</button></div>
+          <div class="panel-b" style="padding-top:12px">
+            <div class="risk-row"><span class="src-pill src-dev">设备</span><div><b>血压 142/90 mmHg ↑</b><span class="rs">06-13 08:30 · 蓝牙血压计自动同步</span></div></div>
+            <div class="risk-row"><span class="src-pill src-nurse">护士</span><div><b>血糖 7.2 mmol/L</b><span class="rs">06-13 07:50 · 张护士采集</span></div></div>
+            <div class="risk-row"><span class="src-pill src-self">自报</span><div><b>体温 36.6 ℃</b><span class="rs">06-12 21:00 · 患者自报</span></div></div>
+            <div class="risk-row"><span class="src-pill src-dev">设备</span><div><b>心率 78 次/分</b><span class="rs">06-12 20:00 · 智能手环同步</span></div></div>
+            <p class="sun-note" style="margin-top:8px">支持数据补录与修正，操作全程留痕（修改人/时间/原因）。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 预警中心 -->
+    <section class="fb-view" id="fb-alert">
+      <div class="fb-h">预警中心</div>
+      <div class="fb-sub">三级预警体系 · 预警→处置→关闭闭环 · 超时自动升级</div>
+      <div class="doc-top" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kpi t"><div class="k-label">紧急（红）需立即响应</div><div class="k-num" id="cntRed">1</div><div class="k-sub">超30分钟未处置自动升级</div></div>
+        <div class="kpi o"><div class="k-label">重要（黄）24h内处理</div><div class="k-num" id="cntYel">1</div><div class="k-sub">推送责任医护</div></div>
+        <div class="kpi"><div class="k-label">提示（蓝）常规跟进</div><div class="k-num" id="cntBlue">1</div><div class="k-sub">阈值个性化可配</div></div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>预警列表</b><button class="dbtn sm ghost" onclick="toast('预警统计：本月紧急平均响应11分钟，超时率2.3%')">统计分析</button></div>
+        <div class="panel-b" style="padding-top:12px" id="alertList"></div>
+      </div>
+    </section>
+
+    <!-- 8 远程问诊 -->
+    <section class="fb-view" id="fb-tele">
+      <div class="fb-h">远程问诊</div>
+      <div class="fb-sub">图文/视频问诊 · 会话归档病历 · 远程开具医嘱 · 满意度评价</div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>图文问诊 · 林秀英家属</b><button class="dbtn sm ghost" onclick="toast('已发起视频问诊（小程序内），支持屏幕共享检验报告')">📹 转视频</button></div>
+          <div class="panel-b" style="padding-top:12px">
+            <div class="chat-area">
+              <div class="chat-scroll" id="teleBody">
+                <div class="cmsg sys">问诊会话自动归档至患者电子病历</div>
+                <div class="cmsg pt">陈医生您好，我母亲今天血压142/90，比平时高，需要调药吗？</div>
+              </div>
+              <div style="padding:10px;border-top:1px solid var(--line);display:flex;gap:8px">
+                <input id="teleIpt" placeholder="回复家属…" style="flex:1;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:12.5px" onkeydown="if(event.key==='Enter')teleSend()">
+                <button class="dbtn sm" onclick="teleSend()">发送</button>
+                <button class="dbtn sm ghost" onclick="toast('已在问诊中调整医嘱，护士端同步更新')">开医嘱</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>问诊小结与统计</b></div>
+          <div class="panel-b" style="padding-top:12px">
+            <div class="risk-row"><span class="lvl g">已归档</span><div><b>问诊小结 · 林秀英</b><span class="rs">建议维持现剂量，加强晚间监测，3日后复评</span></div></div>
+            <div class="ind-grid" style="margin-top:10px">
+              <div class="ind"><div class="il">本月图文问诊</div><div class="iv">128</div><div class="iu">次</div></div>
+              <div class="ind"><div class="il">视频问诊</div><div class="iv">36</div><div class="iu">次</div></div>
+              <div class="ind"><div class="il">平均响应</div><div class="iv">6</div><div class="iu">分钟</div></div>
+              <div class="ind"><div class="il">满意度</div><div class="iv" style="color:#15803d">4.9</div><div class="iu">/5★</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9 费用结算 -->
+    <section class="fb-view" id="fb-fee">
+      <div class="fb-h">费用结算</div>
+      <div class="fb-sub">服务计费 · 医保结算 · 患者自费 · 财务透明可追溯</div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>陈志远（3床）· 6月账单</b><span class="lvl y">待支付</span></div>
+          <div class="panel-b">
+            <div class="fee-row"><span>查房诊疗费（12次）</span><span>¥ 480</span></div>
+            <div class="fee-row"><span>护理操作费（换药/输液等）</span><span>¥ 360</span></div>
+            <div class="fee-row"><span>检验检查费</span><span>¥ 220</span></div>
+            <div class="fee-row"><span>药品费</span><span>¥ 386</span></div>
+            <div class="fee-total" style="margin-top:12px">
+              <div class="ft"><span>账单合计</span><span>¥ 1,446</span></div>
+              <div class="ft"><span>医保报销（85%·已备案）</span><span style="color:#1565d8">- ¥ 1,089</span></div>
+              <div class="ft"><span>个人自费</span><span>¥ 357</span></div>
+            </div>
+            <button class="dbtn" onclick="toast('账单已推送患者小程序，待家属确认签字后微信支付')">推送账单至患者</button>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>财务统计</b><button class="dbtn sm ghost" onclick="toast('对账报表已导出（含欠费清单）')">对账导出</button></div>
+          <div class="panel-b" style="padding-top:12px">
+            <div class="ind-grid">
+              <div class="ind"><div class="il">本月收入</div><div class="iv">¥38.6万</div><div class="iu">↑12.4%</div></div>
+              <div class="ind"><div class="il">医保支付占比</div><div class="iv">82%</div><div class="iu"></div></div>
+              <div class="ind"><div class="il">已结清账单</div><div class="iv">312</div><div class="iu">笔</div></div>
+              <div class="ind"><div class="il">欠费待催</div><div class="iv" style="color:#dc2626">7</div><div class="iu">笔</div></div>
+            </div>
+            <p class="sun-note" style="margin-top:10px">收入构成：诊疗费 38% · 护理费 31% · 药品费 19% · 检验费 12%。预留医保电子凭证接口对接。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10 质控管理 -->
+    <section class="fb-view" id="fb-qc">
+      <div class="fb-h">质控管理</div>
+      <div class="fb-sub">服务质量量化评估 · 缺陷识别 · 整改追踪 · 持续改进</div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>综合质控评分</b><span class="ph-tag">本月 · 满分100</span></div>
+          <div class="panel-b" style="padding-top:14px">
+            <div class="score-wrap" style="margin-bottom:14px">
+              <div class="score-big">
+                <svg viewBox="0 0 96 96" width="96"><circle cx="48" cy="48" r="40" fill="none" stroke="#f1f5f9" stroke-width="9"/><circle cx="48" cy="48" r="40" fill="none" stroke="#1565d8" stroke-width="9" stroke-dasharray="232 251" stroke-linecap="round"/></svg>
+                <div class="n"><b style="color:#1565d8">92</b><span>优秀</span></div>
+              </div>
+              <div style="flex:1;font-size:11px;color:#475569;line-height:1.8">较上月 ↑3分，各维度加权计算，权重可自定义。</div>
+            </div>
+            <div class="qc-bar"><span class="ql">查房规范率</span><div class="qt"><i style="width:95%"></i></div><span class="qn">95</span></div>
+            <div class="qc-bar"><span class="ql">医嘱执行率</span><div class="qt"><i style="width:93%"></i></div><span class="qn">93</span></div>
+            <div class="qc-bar"><span class="ql">病历完整率</span><div class="qt"><i style="width:88%"></i></div><span class="qn">88</span></div>
+            <div class="qc-bar"><span class="ql">预警响应率</span><div class="qt"><i style="width:97%"></i></div><span class="qn">97</span></div>
+            <div class="qc-bar"><span class="ql">患者满意度</span><div class="qt"><i style="width:98%"></i></div><span class="qn">98</span></div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>质控缺陷与整改</b><button class="dbtn sm ghost" onclick="toast('月度质控PDF报告已生成')">月度报告</button></div>
+          <div class="panel-b" style="padding-top:10px" id="qcList"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+</div>
+
+<!-- ============ 小程序端（患者/家属） ============ -->
+<div id="fbMp" style="display:none">
+  <div class="page show" style="max-width:1320px;margin:0 auto;padding:24px 20px 50px">
+    <div class="section-head"><div class="crumb">微信小程序端 · 患者/家属</div><h2>家庭病床 · 患者小程序</h2><p>申请建床、进度查询、体征自报、用药提醒、远程问诊、账单确认支付——足不出户掌握家庭病床全流程。</p></div>
+    <div class="mp-wrap">
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="phone-notch"></div>
+          <div class="p-status"><span>9:41</span><span>家庭病床</span><span>🔋 100%</span></div>
+          <div class="phone-stage" id="mpStage">
+            <!-- 首页 -->
+            <div class="p-body dp-view show" id="mp-home">
+              <div class="p-hero" style="background:linear-gradient(135deg,#1565d8,#3b82f6)">
+                <div class="hi">陈志远的家庭病床 🛏️</div>
+                <div class="desc">3床 · 建床第 18 天 · 责任医生 陈医生</div>
+                <div class="fund"><div><b>平稳</b><span>今日状态 · 已查房</span></div><button class="go" style="color:#1149a8" onclick="toast('正在呼叫责任医护…')">一键呼叫</button></div>
+              </div>
+              <div class="svc-grid">
+                <button class="svc" onclick="mpOpen('apply')"><span class="si" style="background:#e8f0fe">📝</span>建床申请</button>
+                <button class="svc" onclick="mpOpen('progress')"><span class="si" style="background:#e6f7f3">🔄</span>进度查询</button>
+                <button class="svc" onclick="mpTab('vital')"><span class="si" style="background:#fef3e2">📈</span>体征自报</button>
+                <button class="svc" onclick="mpOpen('med')"><span class="si" style="background:#fde8ef">💊</span>用药提醒</button>
+                <button class="svc" onclick="mpTab('tele')"><span class="si" style="background:#e8f0fe">💬</span>远程问诊</button>
+                <button class="svc" onclick="mpTab('bill')"><span class="si" style="background:#e6f7f3">💰</span>账单支付</button>
+                <button class="svc" onclick="mpOpen('task')"><span class="si" style="background:#fef3e2">🚗</span>上门追踪</button>
+                <button class="svc" onclick="mpOpen('report')"><span class="si" style="background:#fde8ef">📄</span>体征报告</button>
+              </div>
+              <div class="p-card"><h4>今日提醒 <span class="more">3 项</span></h4>
+                <div class="task"><span class="ti" style="background:#fde8ef">💊</span><div><b>14:00 服用二甲双胍</b><span>餐后 0.5g · 提前15分钟提醒</span></div><button class="tact" onclick="this.textContent='已服';toast('已记录服药，护士端同步')">确认</button></div>
+                <div class="task"><span class="ti" style="background:#e8f0fe">🩺</span><div><b>张护士预计 10:30 上门</b><span>血压血糖监测 · 前往中</span></div><button class="tact" onclick="mpOpen('task')">追踪</button></div>
+                <div class="task"><span class="ti" style="background:#e6f7f3">🩸</span><div><b>请自报今日晨起血压</b><span>完成可同步医生</span></div><button class="tact" onclick="mpTab('vital')">去填</button></div>
+              </div>
+            </div>
+            <!-- 体征自报 -->
+            <div class="p-body dp-view" id="mp-vital">
+              <div class="pf-head"><div class="name">体征自报</div><div class="meta">数据将同步至责任医生，异常自动预警</div></div>
+              <div class="p-card"><h4>录入今日体征</h4>
+                <div style="display:flex;flex-direction:column;gap:9px">
+                  <label style="font-size:12px;color:#64748b">收缩压 / 舒张压 (mmHg)<div style="display:flex;gap:8px;margin-top:4px"><input id="mpSys" value="142" style="flex:1;border:1px solid var(--line);border-radius:9px;padding:9px"><input id="mpDia" value="90" style="flex:1;border:1px solid var(--line);border-radius:9px;padding:9px"></div></label>
+                  <label style="font-size:12px;color:#64748b">空腹血糖 (mmol/L)<input value="7.2" style="border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px"></label>
+                </div>
+                <button class="btn" onclick="mpVitalSubmit()">提交体征数据</button>
+                <div id="mpVitalRes"></div>
+              </div>
+              <div class="p-card"><h4>近7日血压趋势</h4><div id="mpChart"></div></div>
+            </div>
+            <!-- 远程问诊 -->
+            <div class="p-body dp-view" id="mp-tele">
+              <div class="chat-wrap" style="position:absolute;inset:0">
+                <div class="chat-head"><span class="dot"></span>陈医生 · 在线<span class="chat-sub">图文问诊 · 会话归档病历</span></div>
+                <div class="chat-body" id="mpChat">
+                  <div class="msg ai">您好，我是陈医生。看到您母亲血压142/90，请问有头晕、头痛等不适吗？</div>
+                </div>
+                <div class="quick-area">
+                  <div class="quicks">
+                    <button onclick="mpAsk('没有头晕，就是血压比平时高')">没有不适</button>
+                    <button onclick="mpAsk('需要调整降压药吗？')">是否调药</button>
+                    <button onclick="mpAsk('可以发起视频问诊吗')">转视频</button>
+                  </div>
+                  <div class="chat-input"><input id="mpTeleIpt" placeholder="向陈医生提问…" onkeydown="if(event.key==='Enter')mpTeleSend()"><button onclick="mpTeleSend()">发送</button></div>
+                </div>
+              </div>
+            </div>
+            <!-- 账单 -->
+            <div class="p-body dp-view" id="mp-bill">
+              <div class="pf-head" style="background:linear-gradient(135deg,#0aa17e,#00c4a0)"><div class="name">6月账单</div><div class="meta">医保已报销85% · 待确认支付</div></div>
+              <div class="p-card"><h4>账单明细</h4>
+                <div class="fee-row"><span>查房诊疗费</span><span>¥480</span></div>
+                <div class="fee-row"><span>护理操作费</span><span>¥360</span></div>
+                <div class="fee-row"><span>检验检查费</span><span>¥220</span></div>
+                <div class="fee-row"><span>药品费</span><span>¥386</span></div>
+                <div class="fee-total" style="margin-top:10px">
+                  <div class="ft"><span>合计</span><span>¥1,446</span></div>
+                  <div class="ft"><span>医保报销</span><span style="color:#1565d8">-¥1,089</span></div>
+                  <div class="ft"><span>需自费</span><span>¥357</span></div>
+                </div>
+                <button class="btn" id="mpPayBtn" onclick="mpPay()">确认并微信支付 ¥357</button>
+              </div>
+            </div>
+          </div>
+          <div class="p-tabbar">
+            <button class="active" data-mp="home" onclick="mpTab('home',this)"><span class="ticon">🏠</span>首页</button>
+            <button data-mp="vital" onclick="mpTab('vital',this)"><span class="ticon">📈</span>体征</button>
+            <button data-mp="tele" onclick="mpTab('tele',this)"><span class="ticon">💬</span>问诊</button>
+            <button data-mp="bill" onclick="mpTab('bill',this)"><span class="ticon">💰</span>账单</button>
+          </div>
+        </div>
+      </div>
+      <div class="mp-side">
+        <h3>📱 小程序端覆盖能力</h3>
+        <div class="feature-list">
+          <div class="feature"><span class="icon-chip" style="background:#e8f0fe">📝</span><div><b>在线申请与进度查询</b><span>填表上传病历材料、六步流程进度可视化（提交→初筛→审批→签约→评估→建床）。</span></div></div>
+          <div class="feature"><span class="icon-chip" style="background:#fef3e2">📈</span><div><b>体征自报与设备同步</b><span>血压血糖自报或蓝牙设备同步，超阈值自动触发预警推送医生。</span></div></div>
+          <div class="feature"><span class="icon-chip" style="background:#e6f7f3">💬</span><div><b>远程图文/视频问诊</b><span>足不出户咨询，会话归档病历，医生可远程开具/调整医嘱。</span></div></div>
+          <div class="feature"><span class="icon-chip" style="background:#fde8ef">💰</span><div><b>账单确认与在线支付</b><span>医保自动拆分报销额/自费额，确认后微信支付，电子收据推送。</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>家庭病床管理系统 · 温州AI云医院 · 10大模块/66项子功能演示 · 所有人名与数据均为模拟<br>
+<a href="../index.html" style="color:#1565d8;font-weight:700">← 返回 AI云医院主站</a></footer>
+
+<div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()"><div class="modal" id="modalBox"></div></div>
+<div id="toastBox"></div>
+
+<script>
+/* ===== 家庭病床管理系统 · 交互逻辑 ===== */
+const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
+function toast(m){const t=document.createElement('div');t.className='toast-item';t.textContent=m;$('#toastBox').appendChild(t);setTimeout(()=>{t.style.opacity='0';t.style.transition='.4s'},2200);setTimeout(()=>t.remove(),2700)}
+function showModal(h){$('#modalBox').className='modal';$('#modalBox').innerHTML='<button class="m-close" onclick="closeModal()">✕</button>'+h;$('#modalMask').classList.add('show')}
+function closeModal(){$('#modalMask').classList.remove('show')}
+
+/* ---- 端切换 ---- */
+function fbMode(m){
+  $('#fbPc').style.display=m==='pc'?'':'none';
+  $('#fbMp').style.display=m==='mp'?'':'none';
+  $('#modePc').classList.toggle('on',m==='pc');
+  $('#modeMp').classList.toggle('on',m==='mp');
+  scrollTo(0,0);
+}
+/* ---- PC侧边栏 ---- */
+function fbNav(v,btn){
+  $$('.fb-view').forEach(x=>x.classList.remove('show'));
+  $('#fb-'+v).classList.add('show');
+  $$('.fb-nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  $('.fb-main').scrollTop=0;scrollTo(0,0);
+}
+
+/* ---- 1 看板：预警速览 ---- */
+const DASH_ALERTS=[
+ {lv:'red',t:'紧急',name:'赵国强（12床）· 血压 186/108',d:'超阈值 · 已推送责任医护，30分钟未处置将升级'},
+ {lv:'yel',t:'重要',name:'陈志远（3床）· 查房逾期',d:'计划09:00查房，已超时35分钟未签到'},
+ {lv:'blue',t:'提示',name:'林秀英（7床）· 建床满90天',d:'建议开展阶段性复评'},
+];
+function renderDashAlerts(){
+  $('#dashAlertList').innerHTML=DASH_ALERTS.map(a=>`<div class="alert-card ${a.lv}"><span class="lvtag">${a.t}</span><div style="flex:1"><b>${a.name}</b><div class="ad">${a.d}</div></div><button class="act" onclick="fbNav('alert',document.querySelector('[data-v=alert]'))">处置</button></div>`).join('');
+}
+
+/* ---- 2 患者管理 ---- */
+const PTS=[
+ {bed:'3床',name:'陈志远',sex:'男',age:58,dx:'高血压·2型糖尿病',doc:'陈医生',nurse:'张护士',days:18,st:'观察',stc:'y'},
+ {bed:'7床',name:'林秀英',sex:'女',age:72,dx:'脑梗恢复期',doc:'陈医生',nurse:'李护士',days:90,st:'正常',stc:'g'},
+ {bed:'12床',name:'赵国强',sex:'男',age:81,dx:'慢阻肺·高血压3级',doc:'王医生',nurse:'刘护士',days:32,st:'预警',stc:'r'},
+ {bed:'15床',name:'吴桂英',sex:'女',age:69,dx:'髋关节术后',doc:'陈医生',nurse:'张护士',days:6,st:'正常',stc:'g'},
+ {bed:'18床',name:'郑大海',sex:'男',age:76,dx:'糖尿病足',doc:'王医生',nurse:'李护士',days:45,st:'逾期',stc:'r'},
+];
+function renderPts(){
+  $('#ptTable').innerHTML='<table class="mini-table"><tr><th>床位</th><th>患者</th><th>诊断</th><th>责任医护</th><th>在床天数</th><th>今日查房</th><th>状态</th><th>操作</th></tr>'
+   +PTS.map((p,i)=>`<tr><td><b>${p.bed}</b></td><td>${p.name} ${p.sex}/${p.age}</td><td>${p.dx}</td><td>${p.doc}·${p.nurse}</td><td>${p.days}天</td><td>${p.days===18?'<span class="tag warn">逾期未查</span>':'<span class="tag ok">已查</span>'}</td><td><span class="lvl ${p.stc}">${p.st}</span></td><td><button class="act" onclick="ptDetail(${i})">详情</button></td></tr>`).join('')
+   +'</table>';
+}
+function ptDetail(i){
+  const p=PTS[i];
+  showModal(`<h3>👤 患者详情聚合页 · ${p.name}</h3><div class="m-sub">${p.bed} · ${p.sex}/${p.age}岁 · 建床第${p.days}天 · ⚠️ 过敏史：青霉素（全程标红）</div>
+  <div class="detail-grid">
+    <div class="dt-item"><span class="l">主诊断</span><span class="v">${p.dx}</span></div>
+    <div class="dt-item"><span class="l">责任医生</span><span class="v">${p.doc}</span></div>
+    <div class="dt-item"><span class="l">责任护士</span><span class="v">${p.nurse}</span></div>
+    <div class="dt-item"><span class="l">紧急联系人</span><span class="v">${p.name==='陈志远'?'陈小红（女儿）138****6789':'家属 139****0000'}</span></div>
+    <div class="dt-item"><span class="l">最新血压</span><span class="v" style="color:#dc2626">142/90 ↑</span></div>
+    <div class="dt-item"><span class="l">最新血糖</span><span class="v">7.2 mmol/L</span></div>
+    <div class="dt-item"><span class="l">当前医嘱</span><span class="v">用药3·护理2·检验1</span></div>
+    <div class="dt-item"><span class="l">近期预警</span><span class="v">查房逾期 1 条</span></div>
+  </div>
+  <div class="m-actions">
+    <button class="dbtn" onclick="closeModal();fbNav('vital',document.querySelector('[data-v=vital]'))">查看体征</button>
+    <button class="dbtn ghost" onclick="closeModal();fbNav('order',document.querySelector('[data-v=order]'))">查看医嘱</button>
+    <button class="dbtn warn" onclick="dischargeFlow('${p.name}')">撤床申请</button>
+  </div>`);
+}
+function dischargeFlow(name){
+  showModal(`<h3>🚪 撤床流程 · ${name}</h3><div class="m-sub">申请→审批→执行→归档 完整流程</div>
+  <div class="flow6" style="margin:14px 0"><div class="f cur" data-n="1">撤床申请</div><div class="f" data-n="2">科室审批</div><div class="f" data-n="3">执行撤床</div><div class="f" data-n="4">归档历史</div></div>
+  <label style="font-size:12px;color:#64748b;display:block;margin-bottom:6px">撤床原因<select style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px;margin-top:4px"><option>病情好转，达到撤床标准</option><option>转院治疗</option><option>患者/家属要求</option><option>其他</option></select></label>
+  <div class="m-actions"><button class="dbtn" onclick="closeModal();toast('✅ 撤床申请已提交审批，通过后患者转入历史档案')">提交申请</button><button class="dbtn ghost" onclick="closeModal()">取消</button></div>`);
+}
+
+/* ---- 3 准入审核 ---- */
+function admitPass(){
+  $('#admitResult').innerHTML='<div class="alert-card blue" style="margin-top:14px"><span class="lvtag">已通过</span><div style="flex:1"><b>审批通过 · 流程推进至「电子签约」</b><div class="ad">告知书与电子协议已推送王建国微信小程序，待患者签字后进入首次上门评估，系统将自动分配床位号。</div></div></div>';
+  $$('#fb-admit .flow6 .f')[2].className='f done';$$('#fb-admit .flow6 .f')[3].className='f cur';
+  toast('✅ 审批通过 · 电子协议已推送患者');
+}
+
+/* ---- 4 医嘱：开立 + 过敏冲突拦截 ---- */
+function openOrderModal(){
+  showModal(`<h3>💊 开立医嘱 · 陈志远（3床）</h3><div class="m-sub">⚠️ 该患者过敏史：青霉素</div>
+  <div class="fb-form" style="grid-template-columns:1fr 1fr">
+    <label class="full">药品名称<input id="drugName" value="阿莫西林胶囊" list="drugList"><datalist id="drugList"><option>阿莫西林胶囊</option><option>氨氯地平片</option><option>二甲双胍缓释片</option></datalist></label>
+    <label>规格剂量<input value="0.5g"></label>
+    <label>用法频次<input value="po tid"></label>
+    <label>医嘱类型<select><option>长期医嘱</option><option>临时医嘱</option></select></label>
+    <label>起止日期<input value="06-13 ~ 06-20"></label>
+  </div>
+  <div class="m-actions"><button class="dbtn" onclick="submitOrder()">提交（药师双签）</button><button class="dbtn ghost" onclick="closeModal()">取消</button></div>
+  <div id="orderCheck"></div>`);
+}
+function submitOrder(){
+  const drug=$('#drugName').value;
+  if(/阿莫西林|青霉素|阿莫|头孢/.test(drug)){
+    $('#orderCheck').innerHTML='<div class="alert-card red" style="margin-top:12px"><span class="lvtag">⛔ 拦截</span><div style="flex:1"><b>过敏冲突检测：该药与患者过敏史（青霉素）冲突！</b><div class="ad">系统已阻止提交。请更换非青霉素类药物，或评估后由上级医师特批。</div></div></div>';
+    toast('⛔ 检测到过敏冲突，已阻止提交');
+    return;
+  }
+  closeModal();toast('✅ 医嘱已提交，等待药师双签核对；全程修改留痕');
+}
+
+/* ---- 5 任务调度 ---- */
+const KTASKS=[
+ {name:'赵国强 · 查房',sub:'12床 · 优先级高',type:'kt-cf',tn:'查房'},
+ {name:'郑大海 · 采血检验',sub:'18床 · 糖化复查',type:'kt-jy',tn:'检验'},
+ {name:'陈志远 · 药品配送',sub:'3床 · 氨氯地平',type:'kt-yp',tn:'药品'},
+];
+function renderKanban(){
+  $('#kcol0').innerHTML=KTASKS.map(t=>`<div class="ktask"><b>${t.name}</b><span>${t.sub}</span><span class="kt-type ${t.type}">${t.tn}</span></div>`).join('');
+  $('#kc0').textContent=KTASKS.length;
+}
+function smartDispatch(){
+  showModal(`<h3>🤖 智能派单方案</h3><div class="m-sub">综合医护实时位置 · 当日工作量 · 患者优先级</div>
+  <div class="risk-row"><span class="lvl g">推荐</span><div><b>赵国强查房 → 王医生</b><span class="rs">距患者2.1km最近 · 当日任务6项（最少）· 患者优先级高</span></div></div>
+  <div class="risk-row"><span class="lvl g">推荐</span><div><b>郑大海采血 → 李护士</b><span class="rs">路线顺路 · 持采样资质</span></div></div>
+  <div class="risk-row"><span class="lvl g">推荐</span><div><b>药品配送 → 配送员小周</b><span class="rs">正在该片区配送</span></div></div>
+  <div class="m-actions"><button class="dbtn" onclick="closeModal();KTASKS.length=0;renderKanban();toast('✅ 已按最优方案派单，3项任务进入进行中')">采纳并派单</button><button class="dbtn ghost" onclick="closeModal();toast('可在看板手动拖拽调整或转派')">手动调整</button></div>`);
+}
+function moveNurse(){
+  const p=$('#nursePin');p.style.left='270px';p.style.top='50px';
+  toast('🚗 张护士行进中…预计8分钟到达李秀兰家');
+  setTimeout(()=>toast('📍 已到达，GPS核验通过，自动签到成功'),3200);
+}
+
+/* ---- 6 体征监测 ---- */
+const VITALS=[
+ {name:'血压(收缩压)',pts:[44,40,52,38,46,34,48],limit:[30,'140 预警线'],last:'142↑',ai:'⚠️ 近3日血压呈上升趋势，最高142/90，建议复评降压方案并加强晚间监测。'},
+ {name:'空腹血糖',pts:[58,55,60,52,56,50,54],limit:[28,'7.0 参考线'],last:'7.2',ai:'📊 血糖小幅波动，整体接近目标上限，维持当前用药并关注饮食。'},
+ {name:'心率',pts:[50,52,48,54,50,46,52],limit:null,last:'78次',ai:'✅ 心率平稳，未见异常。'},
+ {name:'血氧',pts:[20,22,18,24,20,26,22],limit:null,last:'97%',ai:'✅ 血氧饱和度正常（97%）。'},
+ {name:'体温',pts:[40,42,38,44,40,42,40],limit:null,last:'36.6℃',ai:'✅ 体温正常，无高热预警。'},
+];
+function vChart(v){
+  const xs=[14,62,110,158,206,254,300];
+  let s='<svg viewBox="0 0 320 110" style="width:100%">';
+  if(v.limit)s+=`<line x1="0" y1="${v.limit[0]}" x2="320" y2="${v.limit[0]}" stroke="#fca5a5" stroke-dasharray="4 4"/><text x="2" y="${v.limit[0]-4}" font-size="9" fill="#ef4444">${v.limit[1]}</text>`;
+  s+=`<polyline points="${v.pts.map((y,i)=>xs[i]+','+y).join(' ')}" fill="none" stroke="#1565d8" stroke-width="2.5" stroke-linecap="round"/>`;
+  s+=`<circle cx="300" cy="${v.pts[6]}" r="4" fill="#1565d8"/><text x="232" y="${v.pts[6]+18}" font-size="9" fill="#64748b">最新 ${v.last}</text>`;
+  s+='<line x1="0" y1="102" x2="320" y2="102" stroke="#e5eaf1"/></svg>';
+  return s;
+}
+function setVital(i,btn){
+  $$('#vpick button').forEach(b=>b.classList.remove('on'));if(btn)btn.classList.add('on');
+  $('#vitalChart').innerHTML=vChart(VITALS[i]);
+  $('#vitalAI').textContent=VITALS[i].ai;
+}
+function bleSync(){
+  toast('🔵 正在连接蓝牙血压计…');
+  setTimeout(()=>toast('✅ 同步成功：血压142/90 已写入档案（数据来源：设备）'),1600);
+}
+
+/* ---- 7 预警中心 ---- */
+const ALERTS=[
+ {lv:'red',t:'紧急',name:'赵国强（12床）· 血压 186/108 mmHg',d:'体征异常预警 · 触发于10:21 · 责任：王医生/刘护士',sug:'立即电话联系患者，评估是否需急诊转院；30分钟未处置自动升级科主任。'},
+ {lv:'yel',t:'重要',name:'陈志远（3床）· 查房逾期',d:'计划09:00查房超时35分钟未签到 · 已升级为重要预警',sug:'通知责任医生尽快上门或改派；记录逾期原因。'},
+ {lv:'blue',t:'提示',name:'郑大海（18床）· 药品断档',d:'糖尿病用药剩余不足2天 · 系统自动触发',sug:'发起药品配送申请，护士接单上门补药。'},
+];
+function renderAlerts(){
+  $('#alertList').innerHTML=ALERTS.map((a,i)=>a.done
+   ?`<div class="alert-card ${a.lv}" style="opacity:.55"><span class="lvtag">已关闭</span><div style="flex:1"><b>${a.name}</b><div class="ad">处置完成 · ${a.done}</div></div></div>`
+   :`<div class="alert-card ${a.lv}"><span class="lvtag">${a.t}</span><div style="flex:1"><b>${a.name}</b><div class="ad">${a.d}</div></div><button class="act" onclick="handleAlert(${i})">处置</button></div>`).join('');
+  const c={red:0,yel:0,blue:0};ALERTS.forEach(a=>{if(!a.done)c[a.lv]++});
+  $('#cntRed').textContent=c.red;$('#cntYel').textContent=c.yel;$('#cntBlue').textContent=c.blue;
+  const total=c.red+c.yel+c.blue;
+  $('#alertNav').textContent=total;$('#dashAlert').textContent=total;$('#alertNav').style.display=total?'':'none';
+}
+function handleAlert(i){
+  const a=ALERTS[i];
+  showModal(`<h3>🚨 预警处置 · ${a.t}</h3><div class="m-sub">${a.name}</div>
+  <p style="font-size:12.5px;color:#475569;line-height:1.8;margin-bottom:10px"><b>触发详情：</b>${a.d}<br><b>AI建议：</b>${a.sug}</p>
+  <label style="font-size:12px;color:#64748b;display:block">处置措施<textarea style="width:100%;border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;min-height:64px">已电话联系患者及家属，指导临时处理，安排责任医护2小时内上门复评。</textarea></label>
+  <div class="m-actions"><button class="dbtn" onclick="closeAlert(${i})">填写并关闭预警</button><button class="dbtn ghost" onclick="closeModal()">稍后</button></div>`);
+}
+function closeAlert(i){ALERTS[i].done='已记录处置措施并留档';renderAlerts();renderDashAlerts();closeModal();toast('✅ 预警已处置并关闭，全程留痕')}
+
+/* ---- 8 远程问诊（PC医生端） ---- */
+function teleCmsg(cls,t){const b=$('#teleBody');const d=document.createElement('div');d.className='cmsg '+cls;d.textContent=t;b.appendChild(d);b.scrollTop=9e5}
+function teleSend(){const i=$('#teleIpt');if(!i.value.trim())return;teleCmsg('doc',i.value.trim());i.value='';setTimeout(()=>teleCmsg('pt','好的医生，谢谢您，我们再观察一下。'),1100)}
+
+/* ---- 10 质控 ---- */
+const QC=[
+ {t:'查房未及时记录',who:'王医生 · 12床',lv:'y'},
+ {t:'医嘱逾期未执行',who:'刘护士 · 18床',lv:'r'},
+ {t:'病历主诉项缺失',who:'AI书写审核识别',lv:'b'},
+];
+function renderQc(){
+  $('#qcList').innerHTML=QC.map((q,i)=>q.done
+   ?`<div class="risk-row" style="opacity:.55"><span class="lvl g">已整改</span><div><b>${q.t}</b><span class="rs">${q.who} · 已确认关闭</span></div></div>`
+   :`<div class="risk-row"><span class="lvl ${q.lv}">缺陷</span><div><b>${q.t}</b><span class="rs">${q.who} · AI自动识别</span></div><button class="act" onclick="qcFix(${i})">派发整改</button></div>`).join('');
+}
+function qcFix(i){QC[i].done=1;renderQc();toast('✅ 整改任务已派发责任人并设时限，完成确认后自动关闭')}
+
+/* ================= 小程序端 ================= */
+function mpTab(v,btn){
+  $$('#mpStage .dp-view').forEach(x=>x.classList.remove('show'));
+  $('#mp-'+v).classList.add('show');
+  $$('.p-tabbar button').forEach(b=>b.classList.toggle('active',b.dataset.mp===v));
+  if(v==='vital')mpDrawChart();
+}
+function mpOpen(t){
+  const M={
+    apply:['📝 家庭病床在线申请','<p style="font-size:12.5px;color:#475569;line-height:1.9">填写申请表单（姓名/诊断/住址/申请机构）并上传出院小结、检验报告（PDF/图片）。提交后社区医生初筛 → 医院审批。</p><div class="m-actions"><button class="dbtn" onclick="closeModal();toast(\'✅ 申请已提交，可在「进度查询」实时跟踪\')">提交申请</button></div>'],
+    progress:['🔄 申请进度','<div class="flow6" style="margin:10px 0 0"><div class="f done" data-n="1">提交</div><div class="f done" data-n="2">初筛</div><div class="f cur" data-n="3">审批</div><div class="f" data-n="4">签约</div><div class="f" data-n="5">评估</div><div class="f" data-n="6">建床</div></div><p style="font-size:11.5px;color:#94a3b8;margin-top:10px">当前：医院审批中，预计1个工作日完成。各环节超时将自动微信提醒负责人。</p>'],
+    med:['💊 用药提醒','<div class="risk-row"><span class="lvl b">14:00</span><div><b>二甲双胍 0.5g</b><span class="rs">餐后服用 · 提前15分钟提醒</span></div></div><div class="risk-row"><span class="lvl b">20:00</span><div><b>阿托伐他汀 20mg</b><span class="rs">睡前服用</span></div></div>'],
+    task:['🚗 上门服务追踪','<p style="font-size:12.5px;color:#475569;line-height:1.9">张护士正前往您家，预计 <b>10:30</b> 到达（约8分钟）。<br>服务内容：血压血糖监测。<br>到达后将GPS签到，您可在系统看到全程。</p>'],
+    report:['📄 体征报告','<p style="font-size:12.5px;color:#475569;line-height:1.9">已生成近30日体征PDF报告（含血压/血糖趋势图）。</p><div class="m-actions"><button class="dbtn" onclick="closeModal();toast(\'报告已推送至您的微信\')">推送到微信</button></div>']
+  };
+  const m=M[t];if(m)showModal('<h3>'+m[0]+'</h3>'+m[1]);
+}
+function mpVitalSubmit(){
+  const sys=+$('#mpSys').value,dia=+$('#mpDia').value;
+  const high=sys>=140||dia>=90;
+  $('#mpVitalRes').innerHTML=`<div class="risk-result" style="margin-top:10px;${high?'background:#fff7ed;border-color:#fed7aa;color:#9a3412':''}"><b>${high?'⚠️ 血压偏高，已自动触发预警':'✅ 已提交，数据正常'}</b><br>${sys}/${dia} mmHg 已同步责任医生陈医生${high?'；医生将尽快联系您。':'。'}</div>`;
+  toast(high?'⚠️ 数据偏高，已推送医生预警':'✅ 体征已提交并同步医生');
+}
+function mpDrawChart(){
+  const el=$('#mpChart');if(!el)return;
+  el.innerHTML=vChart(VITALS[0]);
+}
+function mpAsk(q){const b=$('#mpChat');const d=document.createElement('div');d.className='msg me';d.textContent=q;b.appendChild(d);b.scrollTop=9e5;
+  const reps={'没有头晕':'好的，血压142属轻度偏高但不危急。请今晚再测一次，保持低盐饮食、早休息，先不调药。','是否调药':'暂时不需要调药，先观察3天的血压记录。我已把您加入重点关注，有变化随时联系。','视频':'好的，我现在发起视频问诊，请在小程序内接听（支持屏幕共享给您看趋势图）。'};
+  let r='收到，我会结合您母亲的档案评估，稍后回复详细建议。';
+  for(const k in reps)if(q.includes(k.slice(0,2))||q.includes(k))r=reps[k];
+  setTimeout(()=>{const a=document.createElement('div');a.className='msg ai';a.textContent=r;b.appendChild(a);b.scrollTop=9e5},1100);
+}
+function mpTeleSend(){const i=$('#mpTeleIpt');if(!i.value.trim())return;mpAsk(i.value.trim());i.value=''}
+function mpPay(){const b=$('#mpPayBtn');b.textContent='✅ 支付成功 ¥357';b.style.background='#16a34a';toast('💰 微信支付成功，电子收据已推送，账单已结清')}
+
+/* ---- 初始化 ---- */
+document.addEventListener('DOMContentLoaded',()=>{
+  renderDashAlerts();renderPts();renderKanban();renderAlerts();renderQc();
+  setVital(0,$('#vpick button'));
+});
+
+</script>
+</body>
+</html>

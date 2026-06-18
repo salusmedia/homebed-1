@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭病床 · 医护端</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+.fb-shell{display:grid;grid-template-columns:212px 1fr;min-height:calc(100vh - 56px)}
+.fb-side{background:#fff;border-right:1px solid var(--line);padding:14px 10px;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}
+.fb-side .who{display:flex;gap:9px;align-items:center;padding:6px 8px 14px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.fb-side .who .ava{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#1565d8,#3b82f6);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.fb-side .who b{font-size:13px;display:block}
+.fb-side .who span{font-size:11px;color:var(--muted)}
+.fb-nav button{display:flex;align-items:center;gap:9px;width:100%;text-align:left;font-size:13px;padding:10px 11px;border-radius:9px;color:var(--text2);margin-bottom:2px;transition:.15s}
+.fb-nav button .ic{font-size:15px;width:20px;text-align:center}
+.fb-nav button:hover{background:#f1f5f9}
+.fb-nav button.on{background:var(--blue-light);color:var(--blue-dark);font-weight:700}
+.fb-nav button .nbadge{margin-left:auto;background:var(--red);color:#fff;font-size:10px;border-radius:999px;padding:1px 6px;font-weight:700}
+.fb-main{padding:22px 26px 50px;overflow-x:hidden;background:var(--bg)}
+.fb-view{display:none}.fb-view.show{display:block}
+.fb-h{font-size:21px;font-weight:800;margin-bottom:3px}
+.fb-sub{font-size:13px;color:var(--muted);margin-bottom:18px}
+.vital-pick{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.vital-pick button{font-size:11.5px;padding:6px 13px;border-radius:999px;background:#f1f5f9;color:var(--text2);border:1px solid transparent;cursor:pointer}
+.vital-pick button.on{background:var(--teal-light);color:#00795f;border-color:#9ad6c6;font-weight:700}
+.src-pill{font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:5px}
+.src-nurse{background:var(--blue-light);color:var(--blue)}.src-self{background:var(--orange-light);color:#b45309}.src-dev{background:var(--green-light);color:var(--green)}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.dt-item{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #eef1f5;font-size:12.5px}
+.dt-item .l{color:var(--muted)}.dt-item .v{font-weight:600;text-align:right}
+.fb-map{height:230px;border-radius:12px;background:linear-gradient(135deg,#e8eef6,#dfeae4);position:relative;overflow:hidden;border:1px solid var(--line)}
+.fb-map .road{position:absolute;background:#cbd5e1}
+.fb-map .pin{position:absolute;width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+.fb-map .pin span{transform:rotate(45deg);font-size:13px}
+@media(max-width:1080px){
+  .fb-shell{grid-template-columns:1fr}
+  .fb-side{position:static;height:auto;display:flex;flex-wrap:wrap;gap:4px}
+  .fb-side .who{width:100%;border-bottom:none}
+  .fb-nav{display:flex;flex-wrap:wrap;gap:4px}
+  .fb-nav button{width:auto}
+  .detail-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="logo"><span class="mark">🛏️</span><span>家庭病床管理系统 <small>医护端 · 温州AI云医院</small></span></div>
+    <div class="user-info">
+      <span id="userName">陈医生</span>
+      <div class="ava" id="userAva">陈</div>
+      <button class="logout-btn" onclick="location.href='/'">← 返回首页</button>
+    </div>
+  </div>
+</header>
+
+<div class="fb-shell">
+  <aside class="fb-side">
+    <div class="who"><span class="ava" id="sideAva">陈</span><div><b id="sideName">陈医生</b><span id="sideTitle">家庭病床科 · 主治医师</span></div></div>
+    <nav class="fb-nav" id="sideNav"></nav>
+  </aside>
+  <main class="fb-main" id="mainContent"></main>
+</div>
+
+<div class="modal-mask" id="modalMask" onclick="if(event.target===this)closeModal()"><div class="modal" id="modalBox"></div></div>
+<div id="toastBox"></div>
+
+<script src="../js/shared.js"></script>
+<script>
+/* ===== Medical Staff App ===== */
+let currentUser = null;
+const NAV_ITEMS = [
+  { v:'dash', ic:'📊', label:'运营看板' },
+  { v:'patient', ic:'👥', label:'患者管理' },
+  { v:'admit', ic:'📝', label:'准入审核', badge:'admitCount' },
+  { v:'order', ic:'💊', label:'医嘱管理' },
+  { v:'task', ic:'🚗', label:'任务调度' },
+  { v:'vital', ic:'📈', label:'体征监测' },
+  { v:'alert', ic:'🚨', label:'预警中心', badge:'alertCount' },
+  { v:'tele', ic:'💬', label:'远程问诊' },
+  { v:'fee', ic:'💰', label:'费用结算' },
+  { v:'qc', ic:'🏆', label:'质控管理' },
+];
+
+async function init() {
+  try {
+    currentUser = await api('/api/auth/login', { method: 'POST', body: { username: 'doctor_chen', password: '123456' } });
+    document.getElementById('userName').textContent = currentUser.name;
+    document.getElementById('userAva').textContent = currentUser.name[0];
+    document.getElementById('sideAva').textContent = currentUser.name[0];
+    document.getElementById('sideName').textContent = currentUser.name;
+    document.getElementById('sideTitle').textContent = (currentUser.department||'') + ' · ' + (currentUser.title||'');
+    renderNav();
+    fbNav('dash');
+  } catch(e) { toast('登录失败'); console.error(e); }
+}
+
+function renderNav() {
+  document.getElementById('sideNav').innerHTML = NAV_ITEMS.map(n =>
+    `<button data-v="${n.v}" onclick="fbNav('${n.v}',this)"><span class="ic">${n.ic}</span>${n.label}${n.badge?`<em class="nbadge" id="${n.badge}">0</em>`:''}</button>`
+  ).join('');
+}
+
+function fbNav(v, btn) {
+  document.querySelectorAll('.fb-view').forEach(x => x.classList.remove('show'));
+  document.querySelectorAll('.fb-nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  
+  const loaders = {
+    dash: loadDash, patient: loadPatient, admit: loadAdmit, order: loadOrder,
+    task: loadTask, vital: loadVital, alert: loadAlert, tele: loadTele,
+    fee: loadFee, qc: loadQc
+  };
+  if (loaders[v]) loaders[v]();
+  scrollTo(0, 0);
+}
+
+// ============ 1 DASHBOARD ============
+async function loadDash() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">加载中...</div>';
+  try {
+    const d = await api('/api/dashboard');
+    main.innerHTML = `
+      <section class="fb-view show">
+        <div class="fb-h">运营看板</div>
+        <div class="fb-sub">实时运营数据总览 · ${new Date().toLocaleDateString('zh-CN')}</div>
+        <div class="doc-top">
+          <div class="kpi"><div class="k-label">当前在床患者</div><div class="k-num">${d.activePatients}</div><div class="k-sub">床位使用率 ${d.usageRate}%</div></div>
+          <div class="kpi g"><div class="k-label">今日完成服务</div><div class="k-num">${d.taskStats.round?.done||0}<span style="font-size:13px;color:var(--muted)">/${d.taskStats.round?.total||0}</span></div><div class="k-sub">完成率 ${d.taskStats.round?.total?Math.round((d.taskStats.round?.done||0)/(d.taskStats.round?.total||1)*100):0}%</div></div>
+          <div class="kpi t"><div class="k-label">待处理预警</div><div class="k-num">${d.totalAlerts}</div><div class="k-sub"><span style="color:var(--red)">${d.redAlerts}红</span> · ${d.yellowAlerts}黄 · ${d.blueAlerts}蓝</div></div>
+          <div class="kpi o"><div class="k-label">本月服务收入</div><div class="k-num">¥${(d.todayStats?.revenue/10000||0).toFixed(1)}万</div><div class="k-sub" style="color:var(--green)">↑ 12.4% 环比</div></div>
+        </div>
+        <div class="two-col">
+          <div class="panel"><div class="panel-h"><b>🛏️ 床位状态分布</b><span class="ph-tag">使用率 ${d.usageRate}%</span></div>
+            <div class="panel-b">
+              <div class="ind-grid">
+                <div class="ind"><div class="il">在床</div><div class="iv" style="color:var(--blue)">${d.activeBeds}</div></div>
+                <div class="ind"><div class="il">空床</div><div class="iv" style="color:var(--green)">${d.emptyBeds}</div></div>
+                <div class="ind"><div class="il">待审核</div><div class="iv" style="color:var(--orange)">${d.pendingBeds}</div></div>
+                <div class="ind"><div class="il">暂停</div><div class="iv" style="color:var(--muted)">${d.suspendedBeds}</div></div>
+              </div>
+              <div class="prog" style="margin-top:12px"><i style="width:${d.usageRate}%;background:linear-gradient(90deg,#1565d8,#0aa17e)"></i></div>
+              ${d.usageRate>=85?'<p class="sun-note" style="margin-top:8px">⚠️ 床位使用率接近90%扩容阈值，建议关注准入节奏。</p>':''}
+            </div>
+          </div>
+          <div class="panel"><div class="panel-h"><b>📋 今日服务任务进度</b></div>
+            <div class="panel-b">
+              <div class="qc-bar"><span class="ql">医生查房</span><div class="qt"><i style="width:${d.taskStats.round?.total?Math.round((d.taskStats.round?.done||0)/(d.taskStats.round?.total||1)*100):0}%"></i></div><span class="qn">${d.taskStats.round?.done||0}/${d.taskStats.round?.total||0}</span></div>
+              <div class="qc-bar"><span class="ql">护理操作</span><div class="qt"><i style="width:${d.taskStats.nursing?.total?Math.round((d.taskStats.nursing?.done||0)/(d.taskStats.nursing?.total||1)*100):0}%"></i></div><span class="qn">${d.taskStats.nursing?.done||0}/${d.taskStats.nursing?.total||0}</span></div>
+              <div class="qc-bar"><span class="ql">采样检验</span><div class="qt"><i style="width:${d.taskStats.lab?.total?Math.round((d.taskStats.lab?.done||0)/(d.taskStats.lab?.total||1)*100):0}%"></i></div><span class="qn">${d.taskStats.lab?.done||0}/${d.taskStats.lab?.total||0}</span></div>
+              <div class="qc-bar"><span class="ql">药品配送</span><div class="qt"><i style="width:${d.taskStats.delivery?.total?Math.round((d.taskStats.delivery?.done||0)/(d.taskStats.delivery?.total||1)*100):0}%"></i></div><span class="qn">${d.taskStats.delivery?.done||0}/${d.taskStats.delivery?.total||0}</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>🚨 今日预警速览</b><button class="dbtn sm ghost" onclick="fbNav('alert')">进入预警中心 →</button></div>
+          <div class="panel-b" id="dashAlerts"></div>
+        </div>
+      </section>`;
+    
+    // Render alerts
+    const alEl = document.getElementById('dashAlerts');
+    if (d.recentAlerts && d.recentAlerts.length > 0) {
+      alEl.innerHTML = d.recentAlerts.map(a => `
+        <div class="alert-card ${a.level==='red'?'red':a.level==='yellow'?'yel':'blue'}">
+          <span class="lvtag">${a.level==='red'?'紧急':a.level==='yellow'?'重要':'提示'}</span>
+          <div style="flex:1"><b>${a.title}</b><div class="ad">${a.description||''}</div></div>
+          <button class="act" onclick="fbNav('alert')">处置</button>
+        </div>`).join('');
+    } else {
+      alEl.innerHTML = '<p style="text-align:center;color:var(--green);padding:10px">✅ 当前无待处理预警</p>';
+    }
+    
+    // Update nav badges
+    const admitCount = await api('/api/admissions').then(a => a.filter(x => x.status === 'pending').length).catch(() => 0);
+    const ac = document.getElementById('admitCount'); if (ac) ac.textContent = admitCount || '';
+    const alc = document.getElementById('alertCount'); if (alc) alc.textContent = d.totalAlerts || '';
+    
+  } catch(e) { main.innerHTML = `<p style="color:var(--red);padding:20px">加载失败: ${e.message}</p>`; }
+}
+
+// ============ 2 PATIENT MANAGEMENT ============
+async function loadPatient() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `
+    <section class="fb-view show">
+      <div class="fb-h">患者管理</div>
+      <div class="fb-sub">在床患者档案、状态追踪与转归记录</div>
+      <div class="panel"><div class="panel-h"><b>在床患者列表</b>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input id="ptSearch" placeholder="🔍 床位号/姓名/诊断" style="border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:12.5px" onkeydown="if(event.key==='Enter')searchPatient()">
+          <select id="ptFilter" style="border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:12.5px" onchange="searchPatient()">
+            <option value="all">全部状态</option><option value="active">在床</option><option value="discharged">已出院</option>
+          </select>
+          <button class="dbtn sm ghost" onclick="searchPatient()">搜索</button>
+        </div>
+      </div>
+        <div class="panel-b" id="ptTable">加载中...</div>
+      </div>
+    </section>`;
+  searchPatient();
+}
+
+async function searchPatient() {
+  const keyword = document.getElementById('ptSearch')?.value || '';
+  const status = document.getElementById('ptFilter')?.value || 'all';
+  try {
+    const pts = await api(`/api/patients?keyword=${encodeURIComponent(keyword)}&status=${status}`);
+    document.getElementById('ptTable').innerHTML = `
+      <table class="mini-table">
+        <tr><th>床位</th><th>患者</th><th>诊断</th><th>责任医护</th><th>在床天数</th><th>状态</th><th>操作</th></tr>
+        ${pts.map(p => `<tr>
+          <td><b>${p.bed_number||'-'}</b></td>
+          <td>${p.name} ${p.sex}/${p.age}</td>
+          <td>${p.diagnosis||'-'}</td>
+          <td>${p.doctor_name||'-'}·${p.nurse_name||'-'}</td>
+          <td>${p.bed_days}天</td>
+          <td><span class="lvl ${p.status==='active'?'g':'y'}">${p.status==='active'?'在床':'已出院'}</span></td>
+          <td><button class="act" onclick="ptDetail(${p.id})">详情</button></td>
+        </tr>`).join('')}
+      </table>`;
+  } catch(e) { document.getElementById('ptTable').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function ptDetail(id) {
+  try {
+    const p = await api(`/api/patients/${id}`);
+    showModal(`<h3>👤 患者详情 · ${p.name}</h3>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:12px">${p.bed_number||'-'} · ${p.sex}/${p.age}岁 · 建床第${p.bed_days}天 ${p.allergies?'· ⚠️ 过敏史：'+p.allergies:''}</div>
+      <div class="detail-grid">
+        <div class="dt-item"><span class="l">主诊断</span><span class="v">${p.diagnosis||'-'}</span></div>
+        <div class="dt-item"><span class="l">责任医生</span><span class="v">${p.doctor_name||'-'}</span></div>
+        <div class="dt-item"><span class="l">责任护士</span><span class="v">${p.nurse_name||'-'}</span></div>
+        <div class="dt-item"><span class="l">紧急联系人</span><span class="v">${p.emergency_contact||'-'} ${p.emergency_phone||''}</span></div>
+        <div class="dt-item"><span class="l">过敏史</span><span class="v" style="${p.allergies?'color:var(--red);font-weight:700':''}">${p.allergies||'无'}</span></div>
+        <div class="dt-item"><span class="l">建床日期</span><span class="v">${fmtDate(p.admission_date)}</span></div>
+      </div>
+      <div style="margin-top:14px"><b style="font-size:13px">近期医嘱</b>
+        <table class="mini-table" style="margin-top:6px"><tr><th>类型</th><th>内容</th><th>状态</th></tr>
+        ${p.orders?.map(o => `<tr><td><span class="tag info">${o.order_type}</span></td><td>${o.order_name}</td><td><span class="tag ${o.execution_status==='completed'?'ok':o.execution_status==='abnormal'?'bad':'warn'}">${o.execution_status==='completed'?'已执行':o.execution_status==='abnormal'?'异常':'待执行'}</span></td></tr>`).join('')||'<tr><td colspan="3" style="color:var(--muted)">暂无</td></tr>'}
+        </table>
+      </div>
+      <div class="m-actions">
+        <button class="dbtn" onclick="closeModal();fbNav('vital')">查看体征</button>
+        <button class="dbtn ghost" onclick="closeModal();fbNav('order')">查看医嘱</button>
+        <button class="dbtn warn" onclick="dischargePatient(${id},'${p.name}')">撤床申请</button>
+      </div>`);
+  } catch(e) { toast('加载失败'); }
+}
+
+async function dischargePatient(id, name) {
+  showModal(`<h3>🚪 撤床流程 · ${name}</h3>
+    <div class="flow6" style="margin:14px 0"><div class="f cur" data-n="1">撤床申请</div><div class="f" data-n="2">科室审批</div><div class="f" data-n="3">执行撤床</div><div class="f" data-n="4">归档历史</div></div>
+    <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px">撤床原因
+      <select id="dcReason" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:8px;margin-top:4px">
+        <option>病情好转，达到撤床标准</option><option>转院治疗</option><option>患者/家属要求</option><option>其他</option>
+      </select></label>
+    <div class="m-actions">
+      <button class="dbtn" onclick="submitDischarge(${id})">提交申请</button>
+      <button class="dbtn ghost" onclick="closeModal()">取消</button>
+    </div>`);
+}
+
+async function submitDischarge(id) {
+  const reason = document.getElementById('dcReason')?.value || '';
+  try {
+    await api(`/api/patients/${id}/discharge`, { method: 'POST', body: { reason } });
+    closeModal(); toast('✅ 撤床申请已提交审批');
+    searchPatient();
+  } catch(e) { toast('提交失败'); }
+}
+
+// ============ 3 ADMISSION ============
+async function loadAdmit() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">准入审核</div>
+    <div class="fb-sub">申请→初筛→审批→签约→首次评估→建床 全流程合规准入</div>
+    <div id="admitContent">加载中...</div>
+  </section>`;
+  try {
+    const admissions = await api('/api/admissions');
+    const el = document.getElementById('admitContent');
+    el.innerHTML = `
+      ${admissions.length > 0 ? `
+      <div class="panel"><div class="panel-h"><b>准入流程 · ${admissions[0].applicant_name} 申请</b><span class="lvl y">审批中</span></div>
+        <div class="panel-b">
+          <div class="flow6">
+            <div class="f ${admissions[0].current_step>=1?'done':''}" data-n="1">在线申请</div>
+            <div class="f ${admissions[0].current_step>=2?'done':''} ${admissions[0].current_step===2?'cur':''}" data-n="2">社区初筛</div>
+            <div class="f ${admissions[0].current_step>=3?'done':''} ${admissions[0].current_step===3?'cur':''}" data-n="3">医院审批</div>
+            <div class="f ${admissions[0].current_step>=4?'done':''} ${admissions[0].current_step===4?'cur':''}" data-n="4">电子签约</div>
+            <div class="f ${admissions[0].current_step>=5?'done':''} ${admissions[0].current_step===5?'cur':''}" data-n="5">首次评估</div>
+            <div class="f ${admissions[0].current_step>=6?'done':''}" data-n="6">正式建床</div>
+          </div>
+          <div class="score-wrap" style="margin:14px 0">
+            <div class="score-big">
+              <svg viewBox="0 0 96 96" width="96"><circle cx="48" cy="48" r="40" fill="none" stroke="#f1f5f9" stroke-width="9"/><circle cx="48" cy="48" r="40" fill="none" stroke="#16a34a" stroke-width="9" stroke-dasharray="${Math.round(admissions[0].ai_score*2.51)} 251" stroke-linecap="round"/></svg>
+              <div class="n"><b style="color:var(--green)">${admissions[0].ai_score||'-'}</b><span>适合建床</span></div>
+            </div>
+            <div style="flex:1;font-size:11.5px;color:var(--text2);line-height:1.9">AI适应症评分 <b>${admissions[0].ai_score||'-'}</b>/100<br><span style="color:var(--green)">${admissions[0].ai_score>=80?'综合评分符合家庭病床准入标准。':'需进一步评估。'}</span></div>
+          </div>
+          <div style="display:flex;gap:10px;margin-top:14px">
+            <button class="dbtn" onclick="approveAdmit(${admissions[0].id})">✓ 审批通过</button>
+            <button class="dbtn warn" onclick="rejectAdmit(${admissions[0].id})">驳回</button>
+          </div>
+        </div>
+      </div>` : ''}
+      <div class="panel"><div class="panel-h"><b>待审申请队列</b></div>
+        <div class="panel-b">
+          <table class="mini-table"><tr><th>申请人</th><th>诊断</th><th>AI评分</th><th>当前环节</th><th>提交时间</th><th>状态</th><th>操作</th></tr>
+          ${admissions.map(a => `<tr>
+            <td>${a.applicant_name}</td><td>${a.diagnosis||'-'}</td>
+            <td><b style="color:${a.ai_score>=80?'var(--green)':'#b45309'}">${a.ai_score||'-'}</b></td>
+            <td>第${a.current_step}步</td>
+            <td>${fmtDateTime(a.created_at).slice(5,16)}</td>
+            <td><span class="tag ${a.status==='approved'?'ok':a.status==='rejected'?'bad':'warn'}">${a.status==='approved'?'已通过':a.status==='rejected'?'已驳回':'审批中'}</span></td>
+            <td>${a.status==='pending'?`<button class="act" onclick="approveAdmit(${a.id})">审批</button>`:''}</td>
+          </tr>`).join('')}
+          </table>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('admitContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function approveAdmit(id) {
+  try {
+    await api(`/api/admissions/${id}/approve`, { method: 'PUT', body: { opinion: '审批通过' } });
+    toast('✅ 审批通过，流程推进'); loadAdmit();
+  } catch(e) { toast('审批失败'); }
+}
+
+async function rejectAdmit(id) {
+  try {
+    await api(`/api/admissions/${id}/reject`, { method: 'PUT', body: { reason: '不符合准入标准' } });
+    toast('已驳回'); loadAdmit();
+  } catch(e) { toast('操作失败'); }
+}
+
+// ============ 4 MEDICAL ORDERS ============
+async function loadOrder() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">医嘱管理</div>
+    <div class="fb-sub">医生开立 · 护士执行 · 药师审核 完整闭环</div>
+    <div id="orderContent">加载中...</div>
+  </section>`;
+  try {
+    const orders = await api('/api/orders');
+    const meds = await api('/api/medications');
+    const el = document.getElementById('orderContent');
+    el.innerHTML = `
+      <div class="panel"><div class="panel-h"><b>医嘱列表</b><button class="dbtn sm" onclick="openOrderModal()">＋ 开立医嘱</button></div>
+        <div class="panel-b">
+          <table class="mini-table"><tr><th>患者</th><th>类型</th><th>医嘱内容</th><th>频次</th><th>执行状态</th><th>双签</th><th>操作</th></tr>
+          ${orders.map(o => `<tr>
+            <td>${o.patient_name||'-'}</td>
+            <td><span class="tag info">${o.order_type}</span></td>
+            <td>${o.order_name}</td><td>${o.frequency||'-'}</td>
+            <td><span class="tag ${o.execution_status==='completed'?'ok':o.execution_status==='abnormal'?'bad':'warn'}">${o.execution_status==='completed'?'已执行':o.execution_status==='abnormal'?'异常':'待执行'}</span></td>
+            <td>${o.dual_sign_doctor||''}${o.dual_sign_pharmacist?'/'+o.dual_sign_pharmacist:''} ${o.dual_sign_doctor?'✓':''}</td>
+            <td><button class="act" onclick="viewOrder(${o.id})">查看</button></td>
+          </tr>`).join('')}
+          </table>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>⏰ 药品断档预警</b></div>
+          <div class="panel-b">
+            ${meds.filter(m => m.status !== 'sufficient').map(m => `
+              <div class="alert-card ${m.status==='critical'?'red':'yel'}">
+                <span class="lvtag">${m.status==='critical'?'不足2天':'不足7天'}</span>
+                <div style="flex:1"><b>${m.patient_name||'-'} · ${m.drug_name}</b><div class="ad">剩余 ${m.remaining_days} 天用量</div></div>
+                ${m.status==='critical'?`<button class="act" onclick="toast('药品配送申请已提交')">申请配送</button>`:''}
+              </div>`).join('') || '<p style="text-align:center;color:var(--green);padding:10px">✅ 所有药品充足</p>'}
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>用药提醒推送</b><span class="ph-tag">到点微信推送患者/家属</span></div>
+          <div class="panel-b">
+            <div class="risk-row"><span class="lvl b">14:00</span><div><b>陈志远 · 二甲双胍 0.5g</b><span class="rs">餐后服用</span></div><span class="act done">已排程</span></div>
+            <div class="risk-row"><span class="lvl b">20:00</span><div><b>陈志远 · 阿托伐他汀 20mg</b><span class="rs">睡前服用</span></div><span class="act done">已排程</span></div>
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('orderContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+function openOrderModal() {
+  showModal(`<h3>💊 开立医嘱</h3><div class="m-sub">⚠️ 注意过敏史检测</div>
+    <div class="fb-form" style="grid-template-columns:1fr 1fr">
+      <label class="full">患者ID<input id="ordPid" value="1" type="number"></label>
+      <label>药品名称<input id="ordName" value="" list="drugList"><datalist id="drugList"><option>阿莫西林胶囊</option><option>氨氯地平片</option><option>二甲双胍缓释片</option></datalist></label>
+      <label>规格剂量<input id="ordDosage" value=""></label>
+      <label>用法频次<input id="ordFreq" value="qd"></label>
+      <label>医嘱类型<select id="ordCat"><option value="long-term">长期医嘱</option><option value="temporary">临时医嘱</option></select></label>
+      <label>类型<select id="ordType"><option value="medication">用药</option><option value="nursing">护理</option><option value="lab">检验</option></select></label>
+    </div>
+    <div id="orderCheck"></div>
+    <div class="m-actions"><button class="dbtn" onclick="submitOrder()">提交（药师双签）</button><button class="dbtn ghost" onclick="closeModal()">取消</button></div>`);
+}
+
+async function submitOrder() {
+  const data = {
+    patient_id: +document.getElementById('ordPid').value,
+    doctor_id: currentUser.id,
+    order_type: document.getElementById('ordType').value,
+    order_name: document.getElementById('ordName').value,
+    dosage: document.getElementById('ordDosage').value,
+    frequency: document.getElementById('ordFreq').value,
+    order_category: document.getElementById('ordCat').value,
+    start_date: new Date().toISOString().slice(0,10)
+  };
+  if (!data.order_name) { toast('请输入药品名称'); return; }
+  try {
+    await api('/api/orders', { method: 'POST', body: data });
+    closeModal(); toast('✅ 医嘱已提交，等待药师双签核对'); loadOrder();
+  } catch(e) {
+    if (e.error && e.error.includes('过敏')) {
+      document.getElementById('orderCheck').innerHTML = `<div class="alert-card red" style="margin-top:12px"><span class="lvtag">⛔ 拦截</span><div style="flex:1"><b>${e.error}</b></div></div>`;
+    } else {
+      toast('提交失败: ' + (e.error||''));
+    }
+  }
+}
+
+function viewOrder(id) { toast('医嘱详情 #' + id); }
+
+// ============ 5 TASK DISPATCH ============
+async function loadTask() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">任务调度</div>
+    <div class="fb-sub">统一调度上门服务任务 · 智能派单 · GPS签到核验</div>
+    <div id="taskContent">加载中...</div>
+  </section>`;
+  try {
+    const tasks = await api('/api/tasks');
+    const pending = tasks.filter(t => t.status === 'pending');
+    const inProgress = tasks.filter(t => t.status === 'in_progress');
+    const completed = tasks.filter(t => t.status === 'completed');
+    const overdue = tasks.filter(t => t.status === 'overdue');
+    
+    const typeMap = { round:'查房', nursing:'护理', lab:'检验', delivery:'配送', assessment:'评估' };
+    const typeCls = { round:'kt-cf', nursing:'kt-hl', lab:'kt-jy', delivery:'kt-yp', assessment:'kt-sf' };
+    
+    document.getElementById('taskContent').innerHTML = `
+      <div class="panel"><div class="panel-h"><b>任务看板</b><div style="display:flex;gap:8px"><button class="dbtn sm" onclick="smartDispatch()">🤖 智能派单</button></div></div>
+        <div class="panel-b"><div class="kanban">
+          <div class="kcol"><h5>待派单 <span class="cnt">${pending.length}</span></h5>
+            ${pending.map(t => `<div class="ktask"><b>${t.patient_name||'-'} · ${t.title}</b><span>${t.assigned_name||'未分配'}</span><span class="kt-type ${typeCls[t.task_type]||''}">${typeMap[t.task_type]||t.task_type}</span></div>`).join('')}
+          </div>
+          <div class="kcol"><h5>进行中 <span class="cnt">${inProgress.length}</span></h5>
+            ${inProgress.map(t => `<div class="ktask"><b>${t.patient_name||'-'} · ${t.title}</b><span>${t.assigned_name||'-'}</span><span class="kt-type ${typeCls[t.task_type]||''}">${typeMap[t.task_type]||t.task_type}</span></div>`).join('')}
+          </div>
+          <div class="kcol"><h5>已完成 <span class="cnt">${completed.length}</span></h5>
+            ${completed.map(t => `<div class="ktask"><b>${t.patient_name||'-'} · ${t.title}</b><span>${fmtDateTime(t.completed_at).slice(11,16)} 完成</span><span class="kt-type ${typeCls[t.task_type]||''}">${typeMap[t.task_type]||t.task_type}</span></div>`).join('')}
+          </div>
+          <div class="kcol"><h5>异常逾期 <span class="cnt" style="background:#fee2e2;color:var(--red)">${overdue.length}</span></h5>
+            ${overdue.map(t => `<div class="ktask" style="border-color:#fecaca"><b>${t.patient_name||'-'} · ${t.title}</b><span style="color:var(--red)">${t.execution_notes||'超时'}</span><span class="kt-type ${typeCls[t.task_type]||''}">${typeMap[t.task_type]||t.task_type}</span></div>`).join('')}
+          </div>
+        </div></div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>🗺️ 实时服务地图</b></div>
+        <div class="panel-b">
+          <div class="fb-map">
+            <div class="road" style="left:0;top:110px;width:100%;height:6px"></div>
+            <div class="road" style="left:160px;top:0;width:6px;height:100%"></div>
+            <div class="road" style="left:300px;top:0;width:6px;height:100%"></div>
+            <div class="pin" id="nursePin" style="left:40px;top:90px;background:var(--blue)"><span>🚗</span></div>
+            <div class="pin" style="left:290px;top:60px;background:var(--green)"><span>🏠</span></div>
+            <div class="pin" style="left:150px;top:150px;background:var(--orange)"><span>🏠</span></div>
+          </div>
+          <button class="dbtn sm ghost" style="margin-top:10px" onclick="moveNurse()">▶ 模拟行进</button>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('taskContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function smartDispatch() {
+  try {
+    const r = await api('/api/tasks/dispatch', { method: 'POST' });
+    toast(`✅ 已派单 ${r.dispatched} 项任务`); loadTask();
+  } catch(e) { toast('派单失败'); }
+}
+
+function moveNurse() {
+  const p = document.getElementById('nursePin');
+  if (p) { p.style.left = '270px'; p.style.top = '50px'; p.style.transition = 'left 3s linear, top 3s linear'; }
+  toast('🚗 护士行进中…');
+  setTimeout(() => toast('📍 已到达，GPS核验通过，自动签到成功'), 3200);
+}
+
+// ============ 6 VITAL SIGNS ============
+async function loadVital() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">体征监测</div>
+    <div class="fb-sub">多来源采集 · 趋势分析 · AI辅助异常识别</div>
+    <div id="vitalContent">加载中...</div>
+  </section>`;
+  try {
+    const vitals = await api('/api/vitals?limit=20');
+    const patients = await api('/api/patients');
+    const el = document.getElementById('vitalContent');
+    
+    const p1Vitals = vitals.filter(v => v.patient_id === 1).slice(-7);
+    const sysPts = p1Vitals.map(v => 110 - (v.systolic||120)*0.5);
+    while (sysPts.length < 7) sysPts.unshift(50);
+    
+    el.innerHTML = `
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>${patients[0]?.name||'患者'}（${patients[0]?.bed_number||'-'}）· 体征趋势</b><button class="dbtn sm ghost" onclick="toast('🔵 蓝牙同步中...')">🔵 蓝牙同步</button></div>
+          <div class="panel-b">
+            <div class="vital-pick" id="vpick">
+              <button class="on" onclick="setVitalType('bp',this)">血压</button>
+              <button onclick="setVitalType('bs',this)">血糖</button>
+              <button onclick="setVitalType('hr',this)">心率</button>
+              <button onclick="setVitalType('spo2',this)">血氧</button>
+              <button onclick="setVitalType('temp',this)">体温</button>
+            </div>
+            <div id="vitalChart">${vChart(sysPts, [30,'140 预警线'], p1Vitals.length>0?p1Vitals[p1Vitals.length-1].systolic+'↑':'')}</div>
+            <p class="ai-note">⚠️ 近3日血压呈上升趋势，建议复评降压方案并加强晚间监测。</p>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>历史记录时间轴</b><button class="dbtn sm ghost" onclick="toast('体征PDF报告已生成')">生成报告</button></div>
+          <div class="panel-b">
+            ${vitals.slice(0,8).map(v => {
+              const srcCls = v.source==='device'?'src-dev':v.source==='self'?'src-self':'src-nurse';
+              const srcLbl = v.source==='device'?'设备':v.source==='self'?'自报':'护士';
+              const parts = [];
+              if(v.systolic) parts.push(v.systolic+'/'+v.diastolic+' mmHg');
+              if(v.blood_sugar) parts.push('血糖'+v.blood_sugar);
+              if(v.heart_rate) parts.push('心率'+v.heart_rate);
+              if(v.blood_oxygen) parts.push('血氧'+v.blood_oxygen+'%');
+              if(v.temperature) parts.push('体温'+v.temperature+'℃');
+              return `<div class="risk-row">
+                <span class="src-pill ${srcCls}">${srcLbl}</span>
+                <div><b>${parts.join(' · ')}</b>
+                <span class="rs">${fmtDateTime(v.recorded_at).slice(5)} · ${v.recorder_name||''}</span></div>
+              </div>`;
+            }).join('')}
+            <p class="sun-note" style="margin-top:8px">支持数据补录与修正，操作全程留痕。</p>
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('vitalContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+function setVitalType(type, btn) {
+  document.querySelectorAll('#vpick button').forEach(b => b.classList.remove('on'));
+  if (btn) btn.classList.add('on');
+  toast('切换至' + {bp:'血压',bs:'血糖',hr:'心率',spo2:'血氧',temp:'体温'}[type]);
+}
+
+// ============ 7 ALERT CENTER ============
+async function loadAlert() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">预警中心</div>
+    <div class="fb-sub">三级预警体系 · 预警→处置→关闭闭环 · 超时自动升级</div>
+    <div id="alertContent">加载中...</div>
+  </section>`;
+  try {
+    const alerts = await api('/api/alerts');
+    const open = alerts.filter(a => a.status === 'open');
+    const closed = alerts.filter(a => a.status === 'closed');
+    const redC = open.filter(a => a.level === 'red').length;
+    const yelC = open.filter(a => a.level === 'yellow').length;
+    const bluC = open.filter(a => a.level === 'blue').length;
+    
+    document.getElementById('alertContent').innerHTML = `
+      <div class="doc-top" style="grid-template-columns:repeat(3,1fr)">
+        <div class="kpi t"><div class="k-label">紧急（红）</div><div class="k-num">${redC}</div><div class="k-sub">30分钟未处置自动升级</div></div>
+        <div class="kpi o"><div class="k-label">重要（黄）</div><div class="k-num">${yelC}</div><div class="k-sub">24h内处理</div></div>
+        <div class="kpi"><div class="k-label">提示（蓝）</div><div class="k-num">${bluC}</div><div class="k-sub">常规跟进</div></div>
+      </div>
+      <div class="panel"><div class="panel-h"><b>预警列表</b></div>
+        <div class="panel-b">
+          ${open.map(a => `
+            <div class="alert-card ${a.level==='red'?'red':a.level==='yellow'?'yel':'blue'}">
+              <span class="lvtag">${a.level==='red'?'紧急':a.level==='yellow'?'重要':'提示'}</span>
+              <div style="flex:1"><b>${a.title}</b><div class="ad">${a.description||''}</div></div>
+              <button class="act" onclick="handleAlert(${a.id})">处置</button>
+            </div>`).join('')}
+          ${closed.map(a => `
+            <div class="alert-card ${a.level==='red'?'red':a.level==='yellow'?'yel':'blue'}" style="opacity:.55">
+              <span class="lvtag">已关闭</span>
+              <div style="flex:1"><b>${a.title}</b><div class="ad">处置完成 · ${a.action_taken||''}</div></div>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('alertContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function handleAlert(id) {
+  showModal(`<h3>🚨 预警处置</h3>
+    <p style="font-size:12.5px;color:var(--text2);line-height:1.8;margin-bottom:10px">AI建议：立即联系患者，评估是否需急诊转院。</p>
+    <label style="font-size:12px;color:var(--text2);display:block">处置措施
+      <textarea id="alertAction" style="width:100%;border:1px solid var(--line);border-radius:9px;padding:9px;margin-top:4px;min-height:64px">已电话联系患者及家属，指导临时处理，安排责任医护2小时内上门复评。</textarea></label>
+    <div class="m-actions">
+      <button class="dbtn" onclick="closeAlert(${id})">填写并关闭预警</button>
+      <button class="dbtn ghost" onclick="closeModal()">稍后</button>
+    </div>`);
+}
+
+async function closeAlert(id) {
+  const action = document.getElementById('alertAction')?.value || '';
+  try {
+    await api(`/api/alerts/${id}/handle`, { method: 'PUT', body: { action_taken: action, closed_by: currentUser.id } });
+    closeModal(); toast('✅ 预警已处置并关闭'); loadAlert();
+  } catch(e) { toast('操作失败'); }
+}
+
+// ============ 8 REMOTE CONSULTATION ============
+async function loadTele() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">远程问诊</div>
+    <div class="fb-sub">图文/视频问诊 · 会话归档病历 · 远程开具医嘱</div>
+    <div id="teleContent">加载中...</div>
+  </section>`;
+  try {
+    const consults = await api('/api/consultations');
+    let msgs = [];
+    if (consults.length > 0) {
+      msgs = await api(`/api/messages/${consults[0].id}`);
+    }
+    
+    document.getElementById('teleContent').innerHTML = `
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>图文问诊 · ${consults.length>0?consults[0].patient_name:'-'}</b></div>
+          <div class="panel-b">
+            <div class="chat-area">
+              <div class="chat-scroll" id="teleBody">
+                ${msgs.map(m => `<div class="cmsg ${m.sender_type==='doctor'?'doc':m.sender_type==='system'?'sys':'pt'}">${m.content}</div>`).join('')}
+              </div>
+              <div style="padding:10px;border-top:1px solid var(--line);display:flex;gap:8px">
+                <input id="teleIpt" placeholder="回复家属…" style="flex:1;border:1px solid var(--line);border-radius:999px;padding:9px 14px;font-size:12.5px" onkeydown="if(event.key==='Enter')teleSend()">
+                <button class="dbtn sm" onclick="teleSend()">发送</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>问诊统计</b></div>
+          <div class="panel-b">
+            <div class="ind-grid">
+              <div class="ind"><div class="il">本月图文问诊</div><div class="iv">128</div><div class="iu">次</div></div>
+              <div class="ind"><div class="il">视频问诊</div><div class="iv">36</div><div class="iu">次</div></div>
+              <div class="ind"><div class="il">平均响应</div><div class="iv">6</div><div class="iu">分钟</div></div>
+              <div class="ind"><div class="il">满意度</div><div class="iv" style="color:var(--green)">4.9</div><div class="iu">/5★</div></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('teleContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function teleSend() {
+  const i = document.getElementById('teleIpt');
+  if (!i || !i.value.trim()) return;
+  const body = document.getElementById('teleBody');
+  const d = document.createElement('div'); d.className = 'cmsg doc'; d.textContent = i.value.trim();
+  body.appendChild(d); body.scrollTop = body.scrollHeight;
+  const msg = i.value.trim(); i.value = '';
+  
+  try {
+    const consults = await api('/api/consultations');
+    if (consults.length > 0) {
+      await api('/api/messages', { method: 'POST', body: { consultation_id: consults[0].id, sender_id: currentUser.id, sender_type: 'doctor', content: msg }});
+    }
+  } catch(e) { console.error(e); }
+  
+  setTimeout(() => {
+    const r = document.createElement('div'); r.className = 'cmsg pt'; r.textContent = '好的医生，谢谢您，我们再观察一下。';
+    body.appendChild(r); body.scrollTop = body.scrollHeight;
+  }, 1100);
+}
+
+// ============ 9 FEE ============
+async function loadFee() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">费用结算</div>
+    <div class="fb-sub">服务计费 · 医保结算 · 患者自费 · 财务透明可追溯</div>
+    <div id="feeContent">加载中...</div>
+  </section>`;
+  try {
+    const bills = await api('/api/bills');
+    const el = document.getElementById('feeContent');
+    
+    let billDetail = null;
+    if (bills.length > 0) {
+      billDetail = await api(`/api/bills/${bills[0].id}`);
+    }
+    
+    el.innerHTML = `
+      <div class="two-col">
+        ${billDetail ? `
+        <div class="panel"><div class="panel-h"><b>${billDetail.patient_name} · ${billDetail.period||'6月'}账单</b><span class="lvl ${billDetail.status==='paid'?'g':'y'}">${billDetail.status==='paid'?'已结清':'待支付'}</span></div>
+          <div class="panel-b">
+            ${billDetail.items.map(it => `<div class="fee-row"><span>${it.description}</span><span>¥${it.amount}</span></div>`).join('')}
+            <div class="fee-total" style="margin-top:12px">
+              <div class="ft"><span>账单合计</span><span>¥${billDetail.total_amount?.toLocaleString()}</span></div>
+              <div class="ft"><span>医保报销（${Math.round(billDetail.insurance_rate*100)}%）</span><span style="color:var(--blue)">- ¥${billDetail.insurance_amount?.toLocaleString()}</span></div>
+              <div class="ft"><span>个人自费</span><span>¥${billDetail.self_pay_amount?.toLocaleString()}</span></div>
+            </div>
+            ${billDetail.status!=='paid'?`<button class="dbtn" onclick="pushBill(${billDetail.id})">推送账单至患者</button>`:''}
+          </div>
+        </div>` : '<div class="panel"><div class="panel-b"><p style="color:var(--muted)">暂无账单</p></div></div>'}
+        <div class="panel"><div class="panel-h"><b>财务统计</b></div>
+          <div class="panel-b">
+            <div class="ind-grid">
+              <div class="ind"><div class="il">本月收入</div><div class="iv">¥${(bills.reduce((s,b)=>s+b.total_amount,0)/10000).toFixed(1)}万</div></div>
+              <div class="ind"><div class="il">医保占比</div><div class="iv">${bills.length?Math.round(bills.reduce((s,b)=>s+b.insurance_amount,0)/bills.reduce((s,b)=>s+b.total_amount,0)*100):0}%</div></div>
+              <div class="ind"><div class="il">已结清</div><div class="iv">${bills.filter(b=>b.status==='paid').length}</div><div class="iu">笔</div></div>
+              <div class="ind"><div class="il">欠费待催</div><div class="iv" style="color:var(--red)">${bills.filter(b=>b.status==='overdue').length}</div><div class="iu">笔</div></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('feeContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function pushBill(id) {
+  toast('账单已推送患者小程序，待家属确认签字后微信支付');
+}
+
+// ============ 10 QUALITY CONTROL ============
+async function loadQc() {
+  const main = document.getElementById('mainContent');
+  main.innerHTML = `<section class="fb-view show">
+    <div class="fb-h">质控管理</div>
+    <div class="fb-sub">服务质量量化评估 · 缺陷识别 · 整改追踪</div>
+    <div id="qcContent">加载中...</div>
+  </section>`;
+  try {
+    const qc = await api('/api/quality');
+    const score = qc.scores || { round_compliance:0, order_execution:0, record_completeness:0, alert_response:0, satisfaction:0, total_score:0 };
+    
+    document.getElementById('qcContent').innerHTML = `
+      <div class="two-col">
+        <div class="panel"><div class="panel-h"><b>综合质控评分</b><span class="ph-tag">满分100</span></div>
+          <div class="panel-b">
+            <div class="score-wrap" style="margin-bottom:14px">
+              <div class="score-big">
+                <svg viewBox="0 0 96 96" width="96"><circle cx="48" cy="48" r="40" fill="none" stroke="#f1f5f9" stroke-width="9"/><circle cx="48" cy="48" r="40" fill="none" stroke="var(--blue)" stroke-width="9" stroke-dasharray="${Math.round(score.total_score*2.51)} 251" stroke-linecap="round"/></svg>
+                <div class="n"><b style="color:var(--blue)">${score.total_score||0}</b><span>${score.total_score>=90?'优秀':score.total_score>=80?'良好':'待改进'}</span></div>
+              </div>
+              <div style="flex:1;font-size:11px;color:var(--text2);line-height:1.8">综合质控评分</div>
+            </div>
+            <div class="qc-bar"><span class="ql">查房规范率</span><div class="qt"><i style="width:${score.round_compliance}%"></i></div><span class="qn">${score.round_compliance}</span></div>
+            <div class="qc-bar"><span class="ql">医嘱执行率</span><div class="qt"><i style="width:${score.order_execution}%"></i></div><span class="qn">${score.order_execution}</span></div>
+            <div class="qc-bar"><span class="ql">病历完整率</span><div class="qt"><i style="width:${score.record_completeness}%"></i></div><span class="qn">${score.record_completeness}</span></div>
+            <div class="qc-bar"><span class="ql">预警响应率</span><div class="qt"><i style="width:${score.alert_response}%"></i></div><span class="qn">${score.alert_response}</span></div>
+            <div class="qc-bar"><span class="ql">患者满意度</span><div class="qt"><i style="width:${score.satisfaction}%"></i></div><span class="qn">${score.satisfaction}</span></div>
+          </div>
+        </div>
+        <div class="panel"><div class="panel-h"><b>质控缺陷与整改</b></div>
+          <div class="panel-b">
+            ${(qc.defects||[]).map(d => d.status==='closed'
+              ?`<div class="risk-row" style="opacity:.55"><span class="lvl g">已整改</span><div><b>${d.title}</b><span class="rs">${d.responsible||''} · 已确认关闭</span></div></div>`
+              :`<div class="risk-row"><span class="lvl ${d.level==='red'?'r':d.level==='yellow'?'y':'b'}">缺陷</span><div><b>${d.title}</b><span class="rs">${d.responsible||d.description||''} · AI自动识别</span></div><button class="act" onclick="qcFix(${d.id})">派发整改</button></div>`
+            ).join('')}
+          </div>
+        </div>
+      </div>`;
+  } catch(e) { document.getElementById('qcContent').innerHTML = '<p style="color:var(--red)">加载失败</p>'; }
+}
+
+async function qcFix(id) {
+  try {
+    await api(`/api/quality/defects/${id}/fix`, { method: 'PUT', body: { fix_notes: '整改任务已派发' } });
+    toast('✅ 整改任务已派发'); loadQc();
+  } catch(e) { toast('操作失败'); }
+}
+
+// Init
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
